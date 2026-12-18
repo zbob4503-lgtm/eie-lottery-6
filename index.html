@@ -645,7 +645,7 @@
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
         </button>
         <button id="resetFullRoundBtn" class="btn-step w-full py-3 px-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold text-left flex items-center justify-between">
-          <span>清空本轮名单与记录，彻底重来</span>
+          <span>清空本轮名单、重置二维码并解绑学号</span>
           <i data-lucide="trash-2" class="w-4 h-4"></i>
         </button>
       </div>
@@ -882,19 +882,33 @@
         } catch (e) {}
       }
 
+      function getActiveGuestToken() {
+        const r = state && state.rounds ? state.rounds[guestRoundParam] : null;
+        return (guestTokenParam || (r && r.token) || '').trim();
+      }
+
       function getBoundStudent() {
         try {
           const raw = window.localStorage.getItem(DEVICE_BIND_KEY);
           if (!raw) return null;
           const obj = JSON.parse(raw);
-          return (obj && obj.studentId && obj.realName) ? obj : null;
+          if (!obj || !obj.studentId || !obj.realName) return null;
+          const curTok = getActiveGuestToken();
+          if (curTok && obj.token !== curTok) return null;
+          return obj;
         } catch (e) { return null; }
       }
 
       function bindDeviceStudent(realName, studentId, nickname) {
         try {
+          const curTok = getActiveGuestToken();
           window.localStorage.setItem(DEVICE_BIND_KEY, JSON.stringify({
-            realName, studentId, nickname: nickname || realName, boundAt: Date.now()
+            realName,
+            studentId,
+            nickname: nickname || realName,
+            round: guestRoundParam,
+            token: curTok,
+            boundAt: Date.now()
           }));
         } catch (e) {}
       }
@@ -1098,7 +1112,7 @@
                 const row = payload.new;
                 if (!row || !state.rounds[row.id]) return;
                 applySupabaseRoundRow(row);
-                if (isStrictGuestMode) updateMobileLockBanner();
+                if (isStrictGuestMode) { syncDeviceBindUI(); updateMobileLockBanner(); }
                 else renderHostScreen();
               })
               .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
@@ -2579,13 +2593,14 @@
           r.winners = [];
           r.messages = [];
           r.token = newTok;
+          try { window.localStorage.removeItem(DEVICE_BIND_KEY); } catch (e) {}
           saveState();
           broadcastRoundState(activeRound, true);
           activeBullets.forEach(b => b.el.remove());
           activeBullets = [];
           closeResetModal();
           renderHostScreen();
-          showToast(`第 ${activeRound} 轮已清空并换新二维码`);
+          showToast(`第 ${activeRound} 轮已清空，二维码已换新并解绑全员学号`);
         });
 
         // Reveal Modal
