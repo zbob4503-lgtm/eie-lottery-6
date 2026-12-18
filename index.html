@@ -1,0 +1,2849 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>电子信息工程学院 · 迎新晚会弹幕抽奖</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --bg: #09090b;
+      --surface: #121215;
+      --surface-2: #18181c;
+      --line: rgba(255, 255, 255, 0.09);
+      --line-strong: rgba(255, 255, 255, 0.16);
+      --ink: #fafafa;
+      --muted: #a1a1aa;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --ok: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      overflow-x: hidden;
+      font-feature-settings: "tnum" 1;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+
+    .btn-step {
+      transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .btn-step:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+    .btn-step:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .btn-step:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .round-btn-active {
+      background: #fafafa;
+      color: #09090b;
+      font-weight: 700;
+    }
+
+    /* Clean Obsidian Stage */
+    #danmakuStage {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 156px);
+      min-height: 480px;
+      overflow: hidden;
+      background-color: #0c0c0f;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.06) 0%, transparent 55%),
+        linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+      background-size: 100% 100%, 48px 48px, 48px 48px;
+      transition: height 0.2s ease;
+    }
+
+    body.stage-only #danmakuStage {
+      height: calc(100vh - 88px);
+      min-height: 540px;
+    }
+
+    .danmaku-item {
+      position: absolute;
+      left: 100%;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 16px 6px 8px;
+      border-radius: 9999px;
+      background: rgba(24, 24, 28, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      will-change: transform;
+      cursor: pointer;
+      transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      user-select: none;
+    }
+    .danmaku-item:hover {
+      z-index: 30;
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .danmaku-winner {
+      z-index: 26;
+      background: #1c1608;
+      border: 1.5px solid #f59e0b !important;
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.35);
+      padding: 8px 20px 8px 10px;
+    }
+    .danmaku-winner .danmaku-badge {
+      background: #f59e0b;
+      color: #09090b;
+      font-weight: 800;
+    }
+
+    .danmaku-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 10px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #e4e4e7;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.4;
+      flex-shrink: 0;
+    }
+
+    .danmaku-text {
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .danmaku-match {
+      z-index: 35 !important;
+      opacity: 1 !important;
+      background: #1c1608;
+      border: 1.5px solid #fbbf24 !important;
+      box-shadow: 0 0 22px rgba(251, 191, 36, 0.45) !important;
+    }
+    .danmaku-match .danmaku-badge {
+      background: #fbbf24;
+      color: #09090b;
+    }
+    .danmaku-dim {
+      opacity: 0.16;
+    }
+
+    .color-dot {
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .color-dot:hover { transform: scale(1.08); }
+    .color-dot-active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px #09090b, 0 0 0 4px #f59e0b;
+      transform: scale(1.1);
+    }
+
+    .size-btn-active {
+      background: #fafafa;
+      color: #09090b;
+      border-color: #fafafa;
+      font-weight: 700;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 9999px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-500/30 selection:text-amber-100">
+
+  <!-- ==================== HEADER (Removed from DOM on Scanned Mobile) ==================== -->
+  <header id="hostHeader" class="sticky top-0 z-40 border-b border-white/10 bg-[#09090b]/95 backdrop-blur-md">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <!-- Brand + Live Round Status -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+        <span class="font-bold text-sm sm:text-base tracking-tight text-white truncate">电子信息工程学院 · 迎新晚会</span>
+        <span id="roundNumberPill" class="inline-flex items-center px-2 py-0.5 rounded-md bg-white/8 border border-white/10 text-zinc-200 text-xs font-semibold shrink-0">第 1 轮</span>
+        <span id="roundStatusDot" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-medium shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>收集中</span>
+        </span>
+      </div>
+
+      <!-- Right Controls: Public Stage vs Authenticated Host -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Public Read-Only Entry (Shown when host is NOT logged in) -->
+        <div id="publicHeaderActions" class="flex items-center gap-2">
+          <span id="publicSyncBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#18181c] border border-white/10 text-[11px] text-zinc-400">
+            <span class="w-1.5 h-1.5 rounded-full bg-zinc-500"></span>
+            <span>本地演示</span>
+          </span>
+          <button id="openHostAuthBtn" class="btn-step h-8 px-3 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-xs font-medium text-zinc-200 flex items-center gap-1.5">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>主持人</span>
+          </button>
+        </div>
+
+        <!-- Authenticated Host Controls (Hidden until passcode verified) -->
+        <div id="hostHeaderActions" class="hidden flex items-center gap-1.5 sm:gap-2">
+          <div class="flex items-center bg-[#18181c] p-1 rounded-lg border border-white/10">
+            <button data-round="1" class="round-btn round-btn-active px-2.5 py-1 rounded-md text-xs transition">第 1 轮</button>
+            <button data-round="2" class="round-btn px-2.5 py-1 rounded-md text-xs text-zinc-400 hover:text-white transition">第 2 轮</button>
+          </div>
+
+          <button id="toggleStageModeBtn" title="快捷键 F" class="btn-step h-8 px-2.5 sm:px-3 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-xs font-medium text-zinc-200 flex items-center gap-1.5">
+            <i data-lucide="monitor" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span id="stageModeBtnText" class="hidden sm:inline">舞台模式</span>
+          </button>
+
+          <button id="openQrModalBtn" class="btn-step h-8 px-2.5 sm:px-3 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-xs font-medium text-zinc-200 flex items-center gap-1.5">
+            <i data-lucide="qr-code" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span class="hidden md:inline">二维码</span>
+          </button>
+
+          <button id="openPrizeModalBtn" class="btn-step h-8 px-2.5 sm:px-3 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-xs font-medium text-zinc-200 flex items-center gap-1.5">
+            <i data-lucide="gift" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span class="hidden md:inline">奖品</span>
+          </button>
+
+          <button id="openGuardModalBtn" class="btn-step h-8 px-2.5 sm:px-3 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-xs font-medium text-zinc-200 flex items-center gap-1.5">
+            <span id="hostSyncDot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+            <span class="hidden md:inline">保护与后端</span>
+          </button>
+
+          <button id="toggleSidebarBtn" class="btn-step h-8 px-2.5 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-xs font-medium text-zinc-200 hidden lg:flex items-center gap-1.5">
+            <i data-lucide="panel-right" class="w-3.5 h-3.5 text-zinc-400"></i>
+            <span id="toggleSidebarText">名单</span>
+          </button>
+
+          <button id="lockHostBtn" title="锁定控制台" class="btn-step h-8 w-8 rounded-lg bg-[#18181c] hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/40 text-zinc-400 hover:text-rose-200 flex items-center justify-center">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-4">
+
+    <!-- ==================== VIEW 1: BIG SCREEN / HOST CONSOLE ==================== -->
+    <section id="view-screen" class="space-y-3">
+      <!-- Compact Single-Row Operator Bar (Hidden in Public Stage Mode & Stage Mode) -->
+      <div id="operatorBar" class="hidden panel rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <!-- Left: Search + Live Counters -->
+        <div class="flex flex-wrap items-center gap-3 flex-1 min-w-[240px]">
+          <div class="relative w-full sm:w-60">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="screenSearchInput" type="text" placeholder="搜索姓名、昵称或学号"
+              class="w-full h-9 pl-8 pr-7 rounded-lg bg-[#09090b] border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400/70 transition" />
+            <button id="clearSearchBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-3 text-xs text-zinc-400">
+            <span>参与 <strong id="uniqueCountStat" class="text-white text-sm font-bold tabular-nums">0</strong> 人</span>
+            <span class="text-white/15">|</span>
+            <!-- Editable Draw Count Stepper -->
+            <div class="flex items-center gap-1.5">
+              <span>抽取</span>
+              <div class="inline-flex items-center bg-[#09090b] border border-white/15 rounded-lg overflow-hidden h-8">
+                <button id="decDrawCountBtn" type="button" class="w-7 h-full text-zinc-400 hover:text-white hover:bg-white/5 font-bold transition">−</button>
+                <input id="drawCountInput" type="number" min="1" max="500" value="10"
+                  class="w-11 h-full bg-transparent text-center text-amber-400 font-bold text-xs tabular-nums focus:outline-none" />
+                <button id="incDrawCountBtn" type="button" class="w-7 h-full text-zinc-400 hover:text-white hover:bg-white/5 font-bold transition">+</button>
+              </div>
+              <span>人</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Core Host Actions -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="toggleCollectBtn" class="btn-step h-9 px-3.5 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/15 text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
+            <i id="collectIcon" data-lucide="pause" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span id="collectBtnText">停止弹幕</span>
+          </button>
+
+          <button id="startRoundDrawBtn" class="btn-step h-9 px-4 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#09090b] text-xs font-extrabold flex items-center gap-1.5">
+            <i data-lucide="trophy" class="w-3.5 h-3.5"></i>
+            <span id="drawActionText">抽取 10 人</span>
+          </button>
+
+          <button id="openResetModalBtn" class="btn-step h-9 px-3 rounded-lg bg-[#18181c] hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/40 text-xs font-medium text-zinc-300 hover:text-rose-200 flex items-center gap-1.5">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>重置本轮</span>
+          </button>
+
+          <button id="clearStageBtn" title="清空飘动弹幕" class="btn-step h-9 w-9 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-zinc-400 hover:text-white flex items-center justify-center">
+            <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Stage + Clean Sidebar -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        <!-- Stage -->
+        <div id="stageCol" class="lg:col-span-12 panel rounded-2xl overflow-hidden relative">
+          <div id="danmakuStage">
+            <!-- Minimal Watermark -->
+            <div id="stageWatermark" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none opacity-[0.14] px-6 text-center">
+              <div id="stageWatermarkTitle" class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">电子信息工程学院</div>
+              <div id="stageWatermarkSub" class="text-sm sm:text-base text-amber-300 mt-2 tracking-widest">第 1 轮迎新互动</div>
+            </div>
+
+            <!-- Empty-Stage Centered Large QR (Visible in Stage Mode when 0 approved messages) -->
+            <div id="centerEmptyQr" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center pointer-events-none">
+              <div class="pointer-events-auto bg-[#121215]/95 border border-white/15 rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col items-center gap-4">
+                <div class="p-3.5 bg-white rounded-2xl">
+                  <canvas id="centerQrCanvas" width="220" height="220" class="block rounded-lg"></canvas>
+                </div>
+                <div class="space-y-1">
+                  <div id="centerQrTitle" class="text-base sm:text-lg font-extrabold text-white tracking-tight">微信扫码发弹幕 · 参与第 1 轮抽奖</div>
+                  <div id="centerQrMeta" class="text-xs text-zinc-400 tabular-nums">已参与 0 人</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Rolling Draw Overlay -->
+            <div id="rollingOverlay" class="hidden absolute inset-0 z-40 bg-[#09090b]/92 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center space-y-5">
+              <div id="rollingSubInfo" class="text-xs font-semibold text-amber-400 tracking-widest uppercase">正在抽签</div>
+              <div id="rollingNameDisplay" class="text-4xl sm:text-6xl font-extrabold text-white tracking-tight px-10 py-6 rounded-2xl bg-[#18181c] border border-amber-400/60 min-w-[280px]">
+                抽取中
+              </div>
+            </div>
+
+            <!-- Spotlight Card -->
+            <div id="spotlightCard" class="hidden absolute inset-0 z-40 bg-[#09090b]/85 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="panel border-amber-400/50 rounded-2xl max-w-lg w-full p-6 text-center space-y-4">
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-[#09090b] text-xs font-bold">
+                  <span id="spotlightSender">张三</span>
+                </div>
+                <div id="spotlightContent" class="font-bold break-words py-1 leading-snug" style="font-size: 30px; color: #fafafa;">弹幕内容</div>
+                <div class="flex items-center justify-center gap-2 pt-2">
+                  <button id="replaySpotlightBtn" class="btn-step px-3.5 py-1.5 rounded-lg bg-[#18181c] border border-white/15 text-xs text-white">重播</button>
+                  <button id="closeSpotlightBtn" class="btn-step px-3.5 py-1.5 rounded-lg bg-white text-[#09090b] text-xs font-bold">关闭</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Corner QR Code -->
+            <button id="cornerQrBtn" class="btn-step absolute bottom-4 right-4 z-30 bg-white rounded-2xl p-2.5 shadow-2xl flex flex-col items-center">
+              <canvas id="cornerQrCanvas" width="96" height="96" class="block rounded-lg"></canvas>
+              <span id="cornerQrLabel" class="text-[11px] font-bold text-[#09090b] mt-1.5">第 1 轮扫码</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Clean Right Sidebar (Hidden in Public Stage Mode & Stage Mode) -->
+        <aside id="senderSidebar" class="hidden lg:col-span-3 panel rounded-2xl p-3.5 flex flex-col h-[calc(100vh-156px)] min-h-[480px]">
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+            <span id="sidebarTitle" class="text-xs font-bold text-white">第 1 轮名单</span>
+            <div class="flex items-center gap-1.5">
+              <button id="pendingQueueToggleBtn" class="hidden px-2 py-0.5 rounded-md text-[11px] font-semibold border border-amber-400/40 bg-amber-400/15 text-amber-300 transition">待审 0</button>
+              <button id="onlyWinnersToggleBtn" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border border-white/10 bg-[#18181c] text-zinc-400 hover:text-amber-300 transition">中奖</button>
+              <span id="sidebarCounts" class="text-[11px] text-zinc-400 tabular-nums">0人</span>
+            </div>
+          </div>
+
+          <div id="senderChips" class="flex flex-wrap gap-1.5 py-2.5 max-h-28 overflow-y-auto border-b border-white/10"></div>
+
+          <div id="screenHistoryList" class="flex-1 overflow-y-auto space-y-2 pt-2.5 pr-0.5"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: STRICT LOCKED MOBILE SENDER (轻量化扫码手机页) ==================== -->
+    <section id="view-send" class="hidden max-w-md mx-auto space-y-4 py-2 pb-10">
+      <div class="text-center space-y-1.5">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-bold">
+          <span id="mobileRoundBadge">第 1 轮互动</span>
+        </div>
+        <h1 class="text-xl font-extrabold tracking-tight text-white">电子信息工程学院 · 迎新晚会</h1>
+      </div>
+
+      <!-- Status Banner -->
+      <div id="mobileStoppedBanner" class="hidden rounded-xl bg-amber-500/15 border border-amber-400/45 p-3.5 text-center space-y-1">
+        <div id="mobileStoppedTitle" class="text-sm font-bold text-amber-300">本轮已停止收集，请抬头看大屏开奖</div>
+      </div>
+
+      <div class="panel rounded-2xl p-5 space-y-4">
+        <!-- Bound Device Badge -->
+        <div id="deviceBoundBanner" class="hidden rounded-xl bg-emerald-500/12 border border-emerald-500/35 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
+          <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0"></i>
+          <span id="deviceBoundText">本设备已绑定学号</span>
+        </div>
+
+        <!-- Name, Student ID & Nickname -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="mobileName" class="block text-xs font-semibold text-zinc-300 mb-1.5">真实姓名（仅中奖核验）</label>
+            <input id="mobileName" type="text" maxlength="12" placeholder="输入真实姓名"
+              class="w-full h-11 px-3.5 rounded-xl bg-[#09090b] border border-white/15 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 disabled:opacity-55 disabled:cursor-not-allowed" />
+          </div>
+          <div>
+            <label for="mobileStudentId" class="block text-xs font-semibold text-zinc-300 mb-1.5">学号（一机一号）</label>
+            <input id="mobileStudentId" type="text" inputmode="numeric" maxlength="20" placeholder="输入学号"
+              class="w-full h-11 px-3.5 rounded-xl bg-[#09090b] border border-white/15 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 disabled:opacity-55 disabled:cursor-not-allowed" />
+          </div>
+        </div>
+
+        <div>
+          <label for="mobileNickname" class="block text-xs font-semibold text-zinc-300 mb-1.5">弹幕昵称（大屏公开显示）</label>
+          <input id="mobileNickname" type="text" maxlength="12" placeholder="起一个大屏显示的昵称"
+            class="w-full h-11 px-3.5 rounded-xl bg-[#09090b] border border-white/15 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <!-- Message -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="mobileText" class="text-xs font-semibold text-zinc-300">弹幕内容</label>
+            <span id="charCount" class="text-[11px] text-zinc-500 tabular-nums">0/40</span>
+          </div>
+          <textarea id="mobileText" rows="2" maxlength="40" placeholder="写下想发到大屏的话..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090b] border border-white/15 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 resize-none"></textarea>
+
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" data-phrase="电子信息工程学院冲冲冲！🔥" class="quick-phrase px-2.5 py-1.5 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-[11px] text-zinc-200 transition">学院冲冲冲🔥</button>
+            <button type="button" data-phrase="节目太燃了！✨" class="quick-phrase px-2.5 py-1.5 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-[11px] text-zinc-200 transition">节目太燃了✨</button>
+            <button type="button" data-phrase="2026级新生报到！🎉" class="quick-phrase px-2.5 py-1.5 rounded-lg bg-[#18181c] hover:bg-[#222228] border border-white/10 text-[11px] text-zinc-200 transition">新生报到🎉</button>
+          </div>
+        </div>
+
+        <!-- Collapsible Personalization (Collapsed by Default for Fast Send) -->
+        <div class="rounded-xl bg-[#09090b]/70 border border-white/10 overflow-hidden">
+          <button id="togglePersonalizeBtn" type="button" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-zinc-300 hover:text-white transition">
+            <span class="flex items-center gap-2">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span>个性化（字号 / 颜色 / 预览）</span>
+            </span>
+            <i id="personalizeChevron" data-lucide="chevron-down" class="w-4 h-4 text-zinc-500 transition-transform"></i>
+          </button>
+
+          <div id="personalizePanel" class="hidden px-3.5 pb-3.5 pt-1 space-y-4 border-t border-white/8">
+            <!-- Font Size -->
+            <div>
+              <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">字体大小</label>
+              <div class="grid grid-cols-4 gap-2">
+                <button type="button" data-size="20" class="size-btn h-10 rounded-lg bg-[#121215] border border-white/15 text-xs font-medium text-zinc-300 transition">小号</button>
+                <button type="button" data-size="28" class="size-btn size-btn-active h-10 rounded-lg bg-[#121215] border border-white/15 text-xs font-medium text-zinc-300 transition">中号</button>
+                <button type="button" data-size="38" class="size-btn h-10 rounded-lg bg-[#121215] border border-white/15 text-xs font-medium text-zinc-300 transition">大号</button>
+                <button type="button" data-size="48" class="size-btn h-10 rounded-lg bg-[#121215] border border-white/15 text-xs font-medium text-zinc-300 transition">超大</button>
+              </div>
+            </div>
+
+            <!-- Font Color -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-[11px] font-semibold text-zinc-400">字体颜色</label>
+                <label class="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer">
+                  <span>自定义</span>
+                  <input id="customColorInput" type="color" value="#f59e0b" class="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0" />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-color="#ffffff" class="color-dot color-dot-active" style="background:#ffffff;"></button>
+                <button type="button" data-color="#fbbf24" class="color-dot" style="background:#fbbf24;"></button>
+                <button type="button" data-color="#38bdf8" class="color-dot" style="background:#38bdf8;"></button>
+                <button type="button" data-color="#fb7185" class="color-dot" style="background:#fb7185;"></button>
+                <button type="button" data-color="#34d399" class="color-dot" style="background:#34d399;"></button>
+                <button type="button" data-color="#fb923c" class="color-dot" style="background:#fb923c;"></button>
+                <button type="button" data-color="#f87171" class="color-dot" style="background:#f87171;"></button>
+              </div>
+            </div>
+
+            <!-- Live Preview -->
+            <div class="rounded-lg bg-[#121215] border border-white/10 p-2.5 overflow-hidden">
+              <div class="flex items-center gap-2 overflow-x-auto py-0.5">
+                <span id="previewBadge" class="danmaku-badge">弹幕昵称</span>
+                <span id="previewText" class="danmaku-text whitespace-nowrap" style="font-size: 28px; color: #ffffff;">迎新晚会冲冲冲！</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Submit -->
+        <button id="mobileSendBtn" class="btn-step w-full h-12 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#09090b] font-extrabold text-sm flex items-center justify-center gap-2">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          <span id="mobileSendBtnText">发送弹幕</span>
+        </button>
+      </div>
+
+      <!-- My Sent List -->
+      <div class="panel rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-zinc-400">已发记录</span>
+          <span id="mobileJoinedStatus" class="hidden text-[11px] text-emerald-400 font-medium">已入抽奖池</span>
+        </div>
+        <div id="mobileSentList" class="space-y-1.5 text-xs text-zinc-500"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== HOST AUTH MODAL (隔离主持人入口) ==================== -->
+  <div id="hostAuthModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+    <div class="panel rounded-2xl max-w-sm w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i>
+          <h3 class="font-bold text-base text-white">主持人控制台登录</h3>
+        </div>
+        <button id="closeHostAuthBtn" class="w-7 h-7 rounded-lg bg-[#18181c] text-zinc-400 hover:text-white flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="hostAuthForm" class="space-y-3">
+        <div>
+          <input id="hostPasscodeInput" type="password" autocomplete="current-password" placeholder="输入主持人口令"
+            class="w-full h-11 px-3.5 rounded-xl bg-[#09090b] border border-white/15 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400" />
+          <div id="hostAuthHint" class="text-[11px] text-zinc-500 mt-1.5">本地演示默认口令：EIE2026</div>
+        </div>
+        <button id="hostAuthSubmitBtn" type="submit" class="btn-step w-full h-11 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#09090b] text-xs font-extrabold">进入控制台</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== LIVE GUARD & BACKEND MODAL (现场保护 + 实时后端) ==================== -->
+  <div id="guardModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+    <div class="panel rounded-2xl max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <h3 class="font-bold text-base text-white">现场保护与实时后端</h3>
+        <button id="closeGuardModalBtn" class="w-8 h-8 rounded-lg bg-[#18181c] text-zinc-400 hover:text-white flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5">
+        <!-- Section 1: Live Event Protection -->
+        <div class="space-y-3">
+          <div class="text-xs font-bold text-amber-400 tracking-wider uppercase">现场保护</div>
+
+          <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#09090b] border border-white/10 cursor-pointer">
+            <div>
+              <div class="text-xs font-bold text-white">先审后上墙（审核队列）</div>
+              <div class="text-[11px] text-zinc-500 mt-0.5">开启后，学生弹幕进入右侧「待审」列表，点击通过才会上大屏</div>
+            </div>
+            <input id="moderationToggle" type="checkbox" class="w-4 h-4 rounded border-zinc-600 bg-zinc-900 text-amber-400 focus:ring-amber-400" />
+          </label>
+
+          <div class="p-3 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-white">敏感词过滤（逗号分隔）</span>
+              <span class="text-[11px] text-zinc-500">命中直接拦截</span>
+            </div>
+            <textarea id="bannedWordsInput" rows="2"
+              class="w-full px-3 py-2 rounded-lg bg-[#121215] border border-white/10 text-xs text-zinc-200 focus:outline-none focus:border-amber-400 resize-none"></textarea>
+          </div>
+
+          <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#09090b] border border-white/10 cursor-pointer">
+            <div>
+              <div class="text-xs font-bold text-white">演练测试模式</div>
+              <div class="text-[11px] text-zinc-500 mt-0.5">正式活动请关闭；开启后才显示「模拟 20 人测试」按钮</div>
+            </div>
+            <input id="rehearsalModeToggle" type="checkbox" class="w-4 h-4 rounded border-zinc-600 bg-zinc-900 text-amber-400 focus:ring-amber-400" />
+          </label>
+        </div>
+
+        <!-- Section 2: Real-Time Backend Connection -->
+        <div class="pt-4 border-t border-white/10 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-400 tracking-wider uppercase">实时后端同步</span>
+            <span id="backendStatusLabel" class="text-[11px] text-zinc-400">当前：本地演示</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-bmode="local" class="bmode-btn h-9 rounded-lg bg-[#09090b] border border-white/15 text-xs font-semibold text-zinc-300 transition">本地演示</button>
+            <button type="button" data-bmode="supabase" class="bmode-btn h-9 rounded-lg bg-[#09090b] border border-white/15 text-xs font-semibold text-zinc-300 transition">Supabase</button>
+            <button type="button" data-bmode="custom" class="bmode-btn h-9 rounded-lg bg-[#09090b] border border-white/15 text-xs font-semibold text-zinc-300 transition">自建 Node</button>
+          </div>
+
+          <!-- Supabase Config -->
+          <div id="supabaseConfigBox" class="hidden space-y-2.5 p-3 rounded-xl bg-[#09090b] border border-white/10">
+            <input id="sbUrlInput" type="url" placeholder="Supabase Project URL (https://xxxx.supabase.co)"
+              class="w-full h-9 px-3 rounded-lg bg-[#121215] border border-white/10 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400" />
+            <input id="sbKeyInput" type="text" placeholder="Supabase Anon Public Key"
+              class="w-full h-9 px-3 rounded-lg bg-[#121215] border border-white/10 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400" />
+          </div>
+
+          <!-- Custom Node Config -->
+          <div id="customConfigBox" class="hidden space-y-2.5 p-3 rounded-xl bg-[#09090b] border border-white/10">
+            <input id="customApiInput" type="url" placeholder="HTTPS 服务端地址（同源部署留空即可）"
+              class="w-full h-9 px-3 rounded-lg bg-[#121215] border border-white/10 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400" />
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-white/10 bg-[#09090b]/60 flex items-center justify-end gap-2">
+        <button id="saveGuardSettingsBtn" class="btn-step px-4 py-2 rounded-lg bg-amber-400 text-[#09090b] text-xs font-extrabold">保存并应用</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== WINNERS REVEAL MODAL ==================== -->
+  <div id="winnersRevealModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+    <div class="panel border-amber-400/50 rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h3 id="revealModalTitle" class="text-lg sm:text-xl font-extrabold text-amber-400">第 1 轮中奖名单</h3>
+          <p id="revealModalSummary" class="text-xs text-zinc-400 mt-0.5 tabular-nums"></p>
+        </div>
+        <button id="closeRevealModalBtn" class="w-8 h-8 rounded-lg bg-[#18181c] hover:bg-[#222228] text-zinc-300 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="revealWinnersGrid" class="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+
+      <div class="px-5 py-3.5 border-t border-white/10 bg-[#09090b]/60 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="replayWinnersDanmakuBtn" class="btn-step px-3 py-2 rounded-lg bg-[#18181c] border border-white/10 text-xs font-semibold text-amber-300">重播中奖弹幕</button>
+          <button id="exportRoundCsvBtn" class="btn-step px-3 py-2 rounded-lg bg-[#18181c] border border-white/10 text-xs font-medium text-zinc-200">导出 CSV</button>
+          <button id="resetFromRevealBtn" class="btn-step px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs font-medium text-rose-200">重置本轮</button>
+        </div>
+        <button id="goNextRoundBtn" class="btn-step px-4 py-2 rounded-lg bg-amber-400 text-[#09090b] text-xs font-extrabold">进入第 2 轮 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RESET ROUND MODAL ==================== -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="panel rounded-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="resetModalTitle" class="font-bold text-base text-white">重置第 1 轮</h3>
+        <button id="closeResetModalBtn" class="w-7 h-7 rounded-lg bg-[#18181c] text-zinc-400 hover:text-white flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-2.5">
+        <button id="resetDrawOnlyBtn" class="btn-step w-full py-3 px-4 rounded-xl bg-amber-400/15 border border-amber-400/45 text-amber-200 text-xs font-bold text-left flex items-center justify-between">
+          <span>保留参与名单，仅重新抽奖</span>
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button id="resetFullRoundBtn" class="btn-step w-full py-3 px-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold text-left flex items-center justify-between">
+          <span>清空本轮名单与记录，彻底重来</span>
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PRIZE & REHEARSAL MODAL ==================== -->
+  <div id="prizeModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="panel rounded-2xl max-w-xl w-full max-h-[86vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <h3 class="font-bold text-base text-white">奖品与轮次设置</h3>
+        <button id="closePrizeModalBtn" class="w-8 h-8 rounded-lg bg-[#18181c] text-zinc-400 hover:text-white flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center bg-[#09090b] p-1 rounded-lg border border-white/10">
+            <button data-edit-round="1" class="edit-round-tab px-3 py-1 rounded-md text-xs font-bold transition">第 1 轮</button>
+            <button data-edit-round="2" class="edit-round-tab px-3 py-1 rounded-md text-xs font-bold transition">第 2 轮</button>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+            <input id="excludePrevWinnersToggle" type="checkbox" checked class="rounded border-zinc-600 bg-zinc-900 text-amber-400 focus:ring-amber-400" />
+            <span>第 2 轮排除第 1 轮中奖人</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span id="editRoundPrizeTotal" class="text-xs text-amber-400 font-semibold tabular-nums">共 10 份</span>
+          <button id="addPrizeBtn" class="btn-step px-3 py-1.5 rounded-lg bg-[#18181c] border border-white/15 text-xs font-semibold text-white">+ 新增奖品</button>
+        </div>
+
+        <div id="prizeEditorList" class="space-y-2"></div>
+
+        <div class="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <button id="seed20PeopleBtn" class="hidden btn-step px-3 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-xs text-amber-300 hover:bg-amber-400/25">模拟 20 人测试</button>
+          </div>
+          <button id="savePrizeDoneBtn" class="btn-step px-4 py-1.5 rounded-lg bg-amber-400 text-[#09090b] text-xs font-extrabold">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== QR CODE MODAL ==================== -->
+  <div id="qrModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="panel rounded-2xl max-w-sm w-full p-6 text-center space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="qrModalTitle" class="font-bold text-base text-white">第 1 轮二维码</h3>
+        <button id="closeQrModalBtn" class="w-8 h-8 rounded-lg bg-[#18181c] text-zinc-400 hover:text-white flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-4 bg-white rounded-2xl inline-block">
+        <canvas id="modalQrCanvas" width="220" height="220" class="block rounded-lg"></canvas>
+      </div>
+
+      <div class="text-xs text-zinc-400 font-mono">识别码：<span id="qrTokenDisplay" class="text-amber-400 font-bold">R1-XXXX</span></div>
+
+      <div class="text-left space-y-2">
+        <input id="deployUrlInput" type="url" placeholder="粘贴部署后的 HTTPS 网址"
+          class="w-full h-9 px-3 rounded-lg bg-[#09090b] border border-white/15 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-amber-400" />
+        <div class="grid grid-cols-3 gap-2">
+          <button id="downloadQrBtn" class="btn-step py-2 rounded-lg bg-amber-400 text-[#09090b] text-xs font-bold">下载</button>
+          <button id="refreshQrTokenBtn" class="btn-step py-2 rounded-lg bg-[#18181c] border border-white/10 text-zinc-200 text-xs font-medium">换码</button>
+          <button id="copyUrlBtn" class="btn-step py-2 rounded-lg bg-[#18181c] border border-white/10 text-zinc-200 text-xs font-medium">复制</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+    <div id="toastText" class="px-4 py-2 rounded-xl bg-[#18181c] border border-white/15 text-xs text-white shadow-2xl">提示</div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 部署配置区（上线前修改此处即可让所有扫码手机自动连上同一个实时后端）
+      // backendMode: 'local'（本地演示） | 'supabase'（Supabase Realtime） | 'custom'（自建 Node+WS）
+      // =========================================================================
+       const APP_CONFIG = {
+  backendMode: 'supabase',
+  supabaseUrl: 'https://ohrwvjgjnzrvonnsdkeh.supabase.co',
+  supabaseAnonKey: 'sb_publishable_UsUNdPX8-M23MGrjlYw-Kg_vAtzYJBb',
+  apiBaseUrl: '',
+  localHostPasscode: 'EIE2026',
+  rateLimitSeconds: 5
+};
+
+      const STORAGE_KEY = 'eie_two_round_danmaku_v5';
+      const BACKEND_CFG_KEY = 'eie_backend_cfg_v1';
+      const HOST_SESSION_KEY = 'eie_host_passcode_session_v1';
+      const CHANNEL_NAME = 'eie_two_round_sync_v5';
+      const DEVICE_BIND_KEY = 'eie_device_bound_student_v1';
+      const DEVICE_ID_KEY = 'eie_device_uid_v1';
+
+      const DEFAULT_BANNED_WORDS = ['傻逼', '草泥马', '滚蛋', '垃圾', '代考', '刷单', '赌博'];
+
+      function randomToken(roundNum) {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = `R${roundNum}-`;
+        for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function getDeviceUid() {
+        try {
+          let uid = window.localStorage.getItem(DEVICE_ID_KEY);
+          if (!uid) {
+            uid = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+            window.localStorage.setItem(DEVICE_ID_KEY, uid);
+          }
+          return uid;
+        } catch (e) {
+          return 'dev_mem_' + Math.random().toString(36).slice(2, 10);
+        }
+      }
+
+      function makeDefaultRound(num) {
+        return {
+          token: randomToken(num),
+          collecting: true,
+          drawn: false,
+          drawCount: 10,
+          moderationEnabled: false,
+          prizes: num === 1
+            ? [
+                { id: 'r1p1', icon: '🎧', name: '蓝牙耳机', qty: 3 },
+                { id: 'r1p2', icon: '🔋', name: '快充充电宝', qty: 3 },
+                { id: 'r1p3', icon: '💾', name: '学院定制U盘', qty: 4 }
+              ]
+            : [
+                { id: 'r2p1', icon: '⌨️', name: '机械键盘', qty: 2 },
+                { id: 'r2p2', icon: '🛍️', name: '迎新限定帆布袋', qty: 4 },
+                { id: 'r2p3', icon: '✨', name: '迎新惊喜礼盒', qty: 4 }
+              ],
+          messages: [],
+          winners: []
+        };
+      }
+
+      const DEMO_STUDENTS = [
+        { name: '林宇轩', nick: '电院小王子', sid: '2026010101' }, { name: '陈思琪', nick: '芯片甜心', sid: '2026010102' },
+        { name: '王浩然', nick: '焊板战神', sid: '2026010103' }, { name: '周晓彤', nick: '波形捕手', sid: '2026010104' },
+        { name: '张子豪', nick: '模电侠', sid: '2026010105' }, { name: '李梦瑶', nick: '星河漫游', sid: '2026010106' },
+        { name: '刘佳明', nick: '信号满格', sid: '2026010107' }, { name: '赵雨欣', nick: '橘子汽水', sid: '2026010108' },
+        { name: '孙嘉伟', nick: '单片机达人', sid: '2026010109' }, { name: '吴婉清', nick: '清风拂面', sid: '2026010110' },
+        { name: '郑博文', nick: '代码诗人', sid: '2026010111' }, { name: '冯雪晴', nick: '晴天小熊', sid: '2026010112' },
+        { name: '黄俊杰', nick: '频谱猎人', sid: '2026010113' }, { name: '杨紫涵', nick: '紫霞仙子', sid: '2026010114' },
+        { name: '徐明远', nick: '远方来客', sid: '2026010115' }, { name: '朱雅婷', nick: '奶茶续命', sid: '2026010116' },
+        { name: '胡凯文', nick: '示波器之友', sid: '2026010117' }, { name: '郭欣怡', nick: '晚风轻吹', sid: '2026010118' },
+        { name: '何子墨', nick: '墨染流年', sid: '2026010119' }, { name: '高若溪', nick: '锦鲤附体', sid: '2026010120' }
+      ];
+      const DEMO_TEXTS = [
+        '电子信息工程学院迎新晚会太燃了！🔥',
+        '学长学姐表演太帅啦！✨',
+        '2026级新生报到，求中奖！🎉',
+        '今晚气氛拉满！👏',
+        '祝迎新晚会圆满成功！🌟'
+      ];
+      const DEMO_COLORS = ['#ffffff', '#fbbf24', '#38bdf8', '#fb7185', '#34d399'];
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const isStrictGuestMode = window.location.hash === '#send' || urlParams.get('role') === 'guest';
+      const wantsHostLogin = urlParams.get('role') === 'host';
+      const guestRoundParam = Number(urlParams.get('round')) === 2 ? 2 : 1;
+      const guestTokenParam = (urlParams.get('t') || '').trim();
+
+      let backendCfg = loadBackendCfg();
+      let state = loadState();
+      let activeRound = isStrictGuestMode ? guestRoundParam : (state.activeRound || 1);
+      let editPrizeRound = activeRound;
+      let hostPasscode = loadHostSession();
+      let isHostUnlocked = Boolean(hostPasscode);
+      let isStageMode = !isHostUnlocked; // Default root URL opens in safe read-only Stage Mode!
+      let sidebarVisible = true;
+      let onlyWinnersFilter = false;
+      let pendingQueueFilter = false;
+      let searchKeyword = '';
+      let selectedSize = 28;
+      let selectedColor = '#ffffff';
+      let activeBullets = [];
+      let rafId = null;
+      let lastFrameTime = 0;
+      let toastTimer = null;
+      let laneLastUsed = [0, 0, 0, 0, 0, 0, 0, 0];
+      let channel = null;
+      let cooldownRemaining = 0;
+      let cooldownTimer = null;
+      let sbClient = null;
+      let sbChannel = null;
+      let wsConn = null;
+      let wsReconnectTimer = null;
+      let isBackendConnected = false;
+      let draftBackendMode = backendCfg.mode;
+
+      // ==================== STORAGE & CONFIG ====================
+      function loadBackendCfg() {
+        const base = {
+          mode: APP_CONFIG.backendMode || 'local',
+          supabaseUrl: APP_CONFIG.supabaseUrl || '',
+          supabaseAnonKey: APP_CONFIG.supabaseAnonKey || '',
+          apiBaseUrl: APP_CONFIG.apiBaseUrl || ''
+        };
+        if (base.mode !== 'local') return base;
+        try {
+          const raw = window.localStorage.getItem(BACKEND_CFG_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return Object.assign(base, parsed);
+          }
+        } catch (e) {}
+        return base;
+      }
+
+      function saveBackendCfg() {
+        try { window.localStorage.setItem(BACKEND_CFG_KEY, JSON.stringify(backendCfg)); } catch (e) {}
+      }
+
+      function loadHostSession() {
+        try { return window.sessionStorage.getItem(HOST_SESSION_KEY) || ''; } catch (e) { return ''; }
+      }
+
+      function saveHostSession(pass) {
+        try {
+          if (pass) window.sessionStorage.setItem(HOST_SESSION_KEY, pass);
+          else window.sessionStorage.removeItem(HOST_SESSION_KEY);
+        } catch (e) {}
+      }
+
+      function getBoundStudent() {
+        try {
+          const raw = window.localStorage.getItem(DEVICE_BIND_KEY);
+          if (!raw) return null;
+          const obj = JSON.parse(raw);
+          return (obj && obj.studentId && obj.realName) ? obj : null;
+        } catch (e) { return null; }
+      }
+
+      function bindDeviceStudent(realName, studentId, nickname) {
+        try {
+          window.localStorage.setItem(DEVICE_BIND_KEY, JSON.stringify({
+            realName, studentId, nickname: nickname || realName, boundAt: Date.now()
+          }));
+        } catch (e) {}
+      }
+
+      function loadState() {
+        const def = {
+          activeRound: 1,
+          customUrl: '',
+          excludePrevWinners: true,
+          rehearsalMode: false,
+          bannedWords: DEFAULT_BANNED_WORDS.slice(),
+          rounds: { 1: makeDefaultRound(1), 2: makeDefaultRound(2) }
+        };
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const merged = Object.assign(def, parsed);
+            if (!merged.rounds || !merged.rounds[1] || !merged.rounds[2]) {
+              merged.rounds = { 1: makeDefaultRound(1), 2: makeDefaultRound(2) };
+            }
+            [1, 2].forEach(n => {
+              if (!merged.rounds[n].drawCount || merged.rounds[n].drawCount < 1) merged.rounds[n].drawCount = 10;
+              if (typeof merged.rounds[n].moderationEnabled !== 'boolean') merged.rounds[n].moderationEnabled = false;
+            });
+            if (!Array.isArray(merged.bannedWords)) merged.bannedWords = DEFAULT_BANNED_WORDS.slice();
+            return merged;
+          }
+        } catch (e) {}
+        return def;
+      }
+
+      function saveState() {
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function getRound(num) { return state.rounds[num || activeRound]; }
+
+      function getRoundPrizeTotal(num) {
+        return getRound(num).prizes.reduce((s, p) => s + Math.max(0, Number(p.qty) || 0), 0);
+      }
+
+      function getUniqueParticipants(num) {
+        const r = getRound(num);
+        const seen = new Set();
+        const list = [];
+        for (const m of r.messages) {
+          if (m.isWinner || m.status === 'rejected') continue;
+          const sid = (m.studentId || '').trim().toLowerCase();
+          const key = sid || m.sender.trim().toLowerCase();
+          if (key && !seen.has(key)) {
+            seen.add(key);
+            list.push({
+              name: m.sender.trim(),
+              nickname: (m.nickname || m.sender || '').trim(),
+              studentId: (m.studentId || '').trim()
+            });
+          }
+        }
+        return list;
+      }
+
+      function getPendingMessages(num) {
+        return getRound(num).messages.filter(m => !m.isWinner && m.status === 'pending');
+      }
+
+      function getApprovedMessages(num) {
+        return getRound(num).messages.filter(m => m.status !== 'pending' && m.status !== 'rejected');
+      }
+
+      function isGuestTokenTampered() {
+        if (!isStrictGuestMode || !guestTokenParam) return false;
+        const expectedPrefix = `R${guestRoundParam}-`;
+        if (!guestTokenParam.startsWith(expectedPrefix)) return true;
+        if (backendCfg.mode !== 'local' && isBackendConnected) {
+          const r = getRound(guestRoundParam);
+          if (r && r.token && r.token !== guestTokenParam) return true;
+        }
+        return false;
+      }
+
+      function containsBannedWord(text) {
+        const lower = String(text || '').toLowerCase();
+        return (state.bannedWords || []).find(w => w && lower.includes(String(w).trim().toLowerCase())) || '';
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        document.getElementById('toastText').textContent = msg;
+        el.classList.remove('opacity-0', 'translate-y-2');
+        el.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('opacity-100', 'translate-y-0');
+          el.classList.add('opacity-0', 'translate-y-2');
+        }, 2400);
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+      function escapeAttr(str) { return escapeHtml(str).replace(/'/g, '&#39;'); }
+
+      function nowTimeStr() {
+        const d = new Date();
+        return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+      }
+
+      function formatIsoTime(iso) {
+        if (!iso) return nowTimeStr();
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return String(iso);
+        return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+      }
+
+      function generateCode(rNum) {
+        return `R${rNum}-${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+
+      // ==================== LOCAL BROADCAST CHANNEL ====================
+      try {
+        if ('BroadcastChannel' in window) {
+          channel = new BroadcastChannel(CHANNEL_NAME);
+          channel.onmessage = (ev) => {
+            if (!ev.data || backendCfg.mode !== 'local') return;
+            if (ev.data.type === 'NEW_MSG' && ev.data.item) {
+              receiveMessage(ev.data.round || 1, ev.data.item, false);
+            } else if (ev.data.type === 'ROUND_STATE') {
+              const rNum = ev.data.round;
+              if (state.rounds[rNum]) {
+                state.rounds[rNum].collecting = ev.data.collecting;
+                saveState();
+                updateMobileLockBanner();
+              }
+            }
+          };
+        }
+      } catch (e) {
+        channel = null;
+      }
+
+      // ==================== REAL-TIME BACKEND ADAPTER (Supabase / Custom Node / Local) ====================
+      function updateSyncBadgeUI() {
+        const pub = document.getElementById('publicSyncBadge');
+        const dot = document.getElementById('hostSyncDot');
+        const lbl = document.getElementById('backendStatusLabel');
+        let text = '本地演示';
+        let dotClass = 'bg-zinc-500';
+        if (backendCfg.mode === 'supabase') {
+          text = isBackendConnected ? 'Supabase 实时同步' : 'Supabase 未连接';
+          dotClass = isBackendConnected ? 'bg-emerald-400' : 'bg-rose-400';
+        } else if (backendCfg.mode === 'custom') {
+          text = isBackendConnected ? 'Node 实时同步' : 'Node 重连中';
+          dotClass = isBackendConnected ? 'bg-emerald-400' : 'bg-amber-400';
+        }
+        if (pub) {
+          pub.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span><span>${text}</span>`;
+        }
+        if (dot) dot.className = `w-2 h-2 rounded-full ${dotClass}`;
+        if (lbl) lbl.textContent = `当前：${text}`;
+      }
+
+      function teardownRealtime() {
+        isBackendConnected = false;
+        if (sbChannel && sbClient) {
+          try { sbClient.removeChannel(sbChannel); } catch (e) {}
+        }
+        sbChannel = null;
+        sbClient = null;
+        if (wsConn) {
+          try { wsConn.close(); } catch (e) {}
+        }
+        wsConn = null;
+        clearTimeout(wsReconnectTimer);
+        updateSyncBadgeUI();
+      }
+
+      function getCustomApiBase() {
+        const custom = (backendCfg.apiBaseUrl || '').trim().replace(/\/+$/, '');
+        if (custom && custom.startsWith('https://')) return custom;
+        if (window.location.protocol === 'https:') return window.location.origin;
+        return '';
+      }
+
+      async function initBackend() {
+        teardownRealtime();
+        if (backendCfg.mode === 'supabase') {
+          if (!backendCfg.supabaseUrl || !backendCfg.supabaseAnonKey || !window.supabase) {
+            updateSyncBadgeUI();
+            return;
+          }
+          try {
+            sbClient = window.supabase.createClient(backendCfg.supabaseUrl.trim(), backendCfg.supabaseAnonKey.trim());
+            await pullSupabaseSnapshot();
+            isBackendConnected = true;
+            updateSyncBadgeUI();
+
+            sbChannel = sbClient.channel('eie-live-sync')
+              .on('postgres_changes', { event: '*', schema: 'public', table: 'rounds' }, (payload) => {
+                const row = payload.new;
+                if (!row || !state.rounds[row.id]) return;
+                applySupabaseRoundRow(row);
+                if (isStrictGuestMode) updateMobileLockBanner();
+                else renderHostScreen();
+              })
+              .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
+                const row = payload.new;
+                if (!row) return;
+                const item = mapSupabaseMsg(row);
+                receiveMessage(row.round_id, item, false);
+              })
+              .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, (payload) => {
+                const row = payload.new;
+                if (!row || !state.rounds[row.round_id]) return;
+                const r = state.rounds[row.round_id];
+                const existing = r.messages.find(m => m.id === row.id);
+                const prevStatus = existing ? existing.status : '';
+                if (existing) existing.status = row.status;
+                if (!isStrictGuestMode && row.round_id === activeRound) {
+                  if (prevStatus === 'pending' && row.status === 'approved') spawnBullet(existing || mapSupabaseMsg(row));
+                  renderHostScreen();
+                }
+              })
+              .on('postgres_changes', { event: '*', schema: 'public', table: 'winners' }, () => {
+                pullSupabaseSnapshot().then(() => { if (!isStrictGuestMode) renderHostScreen(); });
+              })
+              .subscribe();
+          } catch (e) {
+            isBackendConnected = false;
+            updateSyncBadgeUI();
+            const errMsg = (e && e.message) ? e.message : '请检查表权限、URL 与 Key';
+            showToast(`Supabase 连接失败：${errMsg}`);
+          }
+        } else if (backendCfg.mode === 'custom') {
+          const base = getCustomApiBase();
+          if (!base) {
+            updateSyncBadgeUI();
+            return;
+          }
+          try {
+            const res = await fetch(`${base}/api/state`);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            applyCustomServerState(data);
+            isBackendConnected = true;
+            updateSyncBadgeUI();
+            if (isStrictGuestMode) { updateMobileLockBanner(); renderMobileHistory(); }
+            else renderHostScreen();
+          } catch (e) {
+            isBackendConnected = false;
+            updateSyncBadgeUI();
+          }
+          connectCustomWebSocket(base);
+        } else {
+          updateSyncBadgeUI();
+        }
+      }
+
+      function mapSupabaseMsg(row) {
+        return {
+          id: row.id,
+          sender: row.sender,
+          nickname: (row.nickname || row.sender || '').trim(),
+          studentId: row.student_id || '',
+          text: row.text,
+          size: row.size || 28,
+          color: row.color || '#ffffff',
+          time: formatIsoTime(row.created_at),
+          status: row.status || 'approved',
+          isWinner: Boolean(row.is_winner)
+        };
+      }
+
+      function applySupabaseRoundRow(row) {
+        const r = state.rounds[row.id];
+        if (!r) return;
+        r.token = row.token || r.token;
+        r.collecting = Boolean(row.collecting);
+        r.drawn = Boolean(row.drawn);
+        r.drawCount = Number(row.draw_count) || 10;
+        r.moderationEnabled = Boolean(row.moderation_enabled);
+        if (Array.isArray(row.prizes)) r.prizes = row.prizes;
+      }
+
+      async function pullSupabaseSnapshot() {
+        if (!sbClient) throw new Error('Supabase 客户端未初始化');
+        const [roundsRes, msgsRes, winsRes] = await Promise.all([
+          sbClient.from('rounds').select('*').order('id'),
+          sbClient.from('messages').select('*').order('created_at', { ascending: false }).limit(300),
+          sbClient.from('winners').select('*').order('created_at', { ascending: true })
+        ]);
+        if (roundsRes.error) {
+          isBackendConnected = false;
+          updateSyncBadgeUI();
+          throw new Error(`读取 rounds 失败: ${roundsRes.error.message}`);
+        }
+        if (msgsRes.error) {
+          isBackendConnected = false;
+          updateSyncBadgeUI();
+          throw new Error(`读取 messages 失败: ${msgsRes.error.message}`);
+        }
+        if (winsRes.error) {
+          isBackendConnected = false;
+          updateSyncBadgeUI();
+          throw new Error(`读取 winners 失败: ${winsRes.error.message}`);
+        }
+        if (!roundsRes.data || roundsRes.data.length === 0) {
+          isBackendConnected = false;
+          updateSyncBadgeUI();
+          throw new Error('rounds 表为空，请先执行 schema.sql');
+        }
+        roundsRes.data.forEach(applySupabaseRoundRow);
+        [1, 2].forEach(n => { state.rounds[n].messages = []; state.rounds[n].winners = []; });
+        if (msgsRes.data) {
+          msgsRes.data.forEach(row => {
+            if (state.rounds[row.round_id]) state.rounds[row.round_id].messages.push(mapSupabaseMsg(row));
+          });
+        }
+        if (winsRes.data) {
+          winsRes.data.forEach(w => {
+            if (state.rounds[w.round_id]) {
+              state.rounds[w.round_id].winners.push({
+                id: w.id, round: w.round_id, code: w.code, winner: w.real_name,
+                nickname: (w.nickname || w.real_name || '').trim(),
+                studentId: w.student_id, icon: w.icon || '🎁', prizeName: w.prize_name || '迎新好礼',
+                time: formatIsoTime(w.created_at)
+              });
+            }
+          });
+        }
+        if (isStrictGuestMode) { updateMobileLockBanner(); renderMobileHistory(); }
+        else renderHostScreen();
+      }
+
+      function applyCustomServerState(data) {
+        if (!data || !data.rounds) return;
+        if (typeof data.excludePrevWinners === 'boolean') state.excludePrevWinners = data.excludePrevWinners;
+        if (Array.isArray(data.bannedWords)) state.bannedWords = data.bannedWords;
+        [1, 2].forEach(n => {
+          const sr = data.rounds[n];
+          if (!sr) return;
+          state.rounds[n] = Object.assign(makeDefaultRound(n), sr);
+        });
+      }
+
+      function connectCustomWebSocket(base) {
+        try {
+          const wsUrl = base.replace(/^https:/, 'wss:') + '/ws';
+          wsConn = new WebSocket(wsUrl);
+          wsConn.onopen = () => { isBackendConnected = true; updateSyncBadgeUI(); };
+          wsConn.onclose = () => {
+            isBackendConnected = false; updateSyncBadgeUI();
+            if (backendCfg.mode === 'custom') {
+              wsReconnectTimer = setTimeout(() => connectCustomWebSocket(base), 3500);
+            }
+          };
+          wsConn.onmessage = (ev) => {
+            try {
+              const pkt = JSON.parse(ev.data);
+              if (pkt.type === 'INIT_STATE' || pkt.type === 'STATE_SYNC') {
+                applyCustomServerState(pkt.data);
+                if (isStrictGuestMode) { updateMobileLockBanner(); renderMobileHistory(); }
+                else renderHostScreen();
+              } else if (pkt.type === 'NEW_MESSAGE' && pkt.message) {
+                receiveMessage(pkt.round || 1, pkt.message, false);
+              } else if (pkt.type === 'MESSAGE_MODERATED' && pkt.message) {
+                const r = getRound(pkt.round || 1);
+                const m = r.messages.find(x => x.id === pkt.message.id);
+                if (m) m.status = pkt.message.status;
+                if (!isStrictGuestMode && pkt.round === activeRound) {
+                  if (pkt.message.status === 'approved') spawnBullet(pkt.message);
+                  renderHostScreen();
+                }
+              } else if (pkt.type === 'WINNERS_DRAWN' && pkt.data) {
+                applyCustomServerState(pkt.data);
+                if (!isStrictGuestMode && pkt.round === activeRound) {
+                  fireConfetti();
+                  launchWinnersDanmaku(getRound(activeRound).winners, false);
+                  renderHostScreen();
+                }
+              }
+            } catch (e) {}
+          };
+        } catch (e) {}
+      }
+
+      async function verifyHostPasscode(pass) {
+        const clean = (pass || '').trim();
+        if (!clean) return false;
+        if (backendCfg.mode === 'supabase' && sbClient) {
+          const { data, error } = await sbClient.rpc('host_verify_passcode', { p_passcode: clean });
+          return !error && Boolean(data);
+        }
+        if (backendCfg.mode === 'custom') {
+          const base = getCustomApiBase();
+          if (!base) return false;
+          const res = await fetch(`${base}/api/host/verify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Host-Key': clean }
+          });
+          return res.ok;
+        }
+        return clean === (APP_CONFIG.localHostPasscode || 'EIE2026');
+      }
+
+      async function syncHostRoundUpdate(rNum, patch) {
+        if (backendCfg.mode === 'supabase' && sbClient) {
+          const { error } = await sbClient.rpc('host_update_round', {
+            p_passcode: hostPasscode,
+            p_round_id: rNum,
+            p_collecting: typeof patch.collecting === 'boolean' ? patch.collecting : null,
+            p_draw_count: typeof patch.drawCount === 'number' ? patch.drawCount : null,
+            p_prizes: Array.isArray(patch.prizes) ? patch.prizes : null,
+            p_moderation_enabled: typeof patch.moderationEnabled === 'boolean' ? patch.moderationEnabled : null,
+            p_token: typeof patch.token === 'string' ? patch.token : null
+          });
+          if (error) showToast(error.message || '同步失败');
+        } else if (backendCfg.mode === 'custom') {
+          const base = getCustomApiBase();
+          if (!base) return;
+          const res = await fetch(`${base}/api/host/round`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Host-Key': hostPasscode },
+            body: JSON.stringify(Object.assign({ round: rNum }, patch))
+          });
+          if (!res.ok) showToast('服务端鉴权或同步失败');
+        }
+      }
+
+      // ==================== ZERO-CDN QR CODE GENERATOR ====================
+      function getRoundQrUrl(rNum) {
+        const r = getRound(rNum);
+        const custom = (state.customUrl || '').trim();
+        let base = '';
+        if (custom) {
+          base = custom.split('#')[0].split('?')[0];
+        } else {
+          const loc = window.location.href || '';
+          base = (loc.startsWith('http://') || loc.startsWith('https://'))
+            ? loc.split('#')[0].split('?')[0]
+            : 'https://eie-welcome.github.io/danmaku/';
+        }
+        return `${base}?role=guest&round=${rNum}&t=${encodeURIComponent(r.token)}#send`;
+      }
+
+      function makeQR(text) {
+        const bytes = Array.from(new TextEncoder().encode(text));
+        const VINFO = [
+          null,
+          [26, 10, 1, 16, 0, 0], [44, 16, 1, 28, 0, 0], [70, 26, 1, 44, 0, 0],
+          [100, 18, 2, 32, 0, 0], [134, 24, 2, 43, 0, 0], [172, 16, 4, 27, 0, 0],
+          [196, 18, 4, 31, 0, 0], [242, 22, 2, 38, 2, 39], [292, 22, 3, 36, 2, 37],
+          [346, 26, 4, 43, 1, 44]
+        ];
+        const ALIGN = [
+          null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+          [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]
+        ];
+        let ver = 1;
+        for (; ver <= 10; ver++) {
+          const info = VINFO[ver];
+          const dataCap = info[2] * info[3] + info[4] * info[5];
+          const headerBits = 4 + (ver <= 9 ? 8 : 16);
+          if (Math.ceil((headerBits + bytes.length * 8) / 8) <= dataCap) break;
+        }
+        if (ver > 10) ver = 10;
+        const info = VINFO[ver];
+        const dataCap = info[2] * info[3] + info[4] * info[5];
+
+        const bits = [];
+        const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+        pushBits(4, 4);
+        pushBits(bytes.length, ver <= 9 ? 8 : 16);
+        for (const b of bytes) pushBits(b, 8);
+        const maxBits = dataCap * 8;
+        for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+        while (bits.length % 8 !== 0) bits.push(0);
+        const dataCW = [];
+        for (let i = 0; i < bits.length && dataCW.length < dataCap; i += 8) {
+          let v = 0;
+          for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+          dataCW.push(v);
+        }
+        const pads = [0xec, 0x11];
+        let pi = 0;
+        while (dataCW.length < dataCap) dataCW.push(pads[pi++ & 1]);
+
+        const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+        let x = 1;
+        for (let i = 0; i < 255; i++) {
+          EXP[i] = x; LOG[x] = i;
+          x <<= 1; if (x & 0x100) x ^= 0x11d;
+        }
+        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+        const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
+
+        function rsGenPoly(deg) {
+          let poly = [1];
+          for (let i = 0; i < deg; i++) {
+            const next = new Array(poly.length + 1).fill(0);
+            const factor = EXP[i];
+            for (let j = 0; j < poly.length; j++) {
+              next[j] ^= poly[j];
+              next[j + 1] ^= gfMul(poly[j], factor);
+            }
+            poly = next;
+          }
+          return poly;
+        }
+
+        function rsEncode(data, ecLen) {
+          const gen = rsGenPoly(ecLen);
+          const rem = new Uint8Array(ecLen);
+          for (const b of data) {
+            const factor = b ^ rem[0];
+            for (let i = 0; i < ecLen - 1; i++) rem[i] = rem[i + 1];
+            rem[ecLen - 1] = 0;
+            if (factor !== 0) for (let i = 0; i < ecLen; i++) rem[i] ^= gfMul(gen[i + 1], factor);
+          }
+          return Array.from(rem);
+        }
+
+        const ecLen = info[1];
+        const blocks = [];
+        let offset = 0;
+        for (let i = 0; i < info[2]; i++) {
+          const d = dataCW.slice(offset, offset + info[3]); offset += info[3];
+          blocks.push({ d, e: rsEncode(d, ecLen) });
+        }
+        for (let i = 0; i < info[4]; i++) {
+          const d = dataCW.slice(offset, offset + info[5]); offset += info[5];
+          blocks.push({ d, e: rsEncode(d, ecLen) });
+        }
+
+        const finalCW = [];
+        const maxD = Math.max(info[3], info[5]);
+        for (let i = 0; i < maxD; i++) for (const blk of blocks) if (i < blk.d.length) finalCW.push(blk.d[i]);
+        for (let i = 0; i < ecLen; i++) for (const blk of blocks) finalCW.push(blk.e[i]);
+
+        const sz = ver * 4 + 17;
+        const mat = Array.from({ length: sz }, () => new Int8Array(sz));
+        const isFunc = Array.from({ length: sz }, () => new Uint8Array(sz));
+        function setFunc(r, c, dark) {
+          if (r < 0 || r >= sz || c < 0 || c >= sz) return;
+          mat[r][c] = dark ? 1 : -1; isFunc[r][c] = 1;
+        }
+        function drawFinder(r0, c0) {
+          for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
+            const r = r0 + dr, c = c0 + dc;
+            if (r < 0 || r >= sz || c < 0 || c >= sz) continue;
+            const inO = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+            setFunc(r, c, inO && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)));
+          }
+        }
+        drawFinder(0, 0); drawFinder(0, sz - 7); drawFinder(sz - 7, 0);
+
+        for (const r0 of ALIGN[ver]) for (const c0 of ALIGN[ver]) {
+          if (isFunc[r0][c0]) continue;
+          for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+            setFunc(r0 + dr, c0 + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+          }
+        }
+        for (let i = 8; i < sz - 8; i++) {
+          if (!isFunc[6][i]) setFunc(6, i, i % 2 === 0);
+          if (!isFunc[i][6]) setFunc(i, 6, i % 2 === 0);
+        }
+        for (let i = 0; i <= 8; i++) if (i !== 6) {
+          if (!isFunc[8][i]) setFunc(8, i, false);
+          if (!isFunc[i][8]) setFunc(i, 8, false);
+        }
+        for (let i = sz - 8; i < sz; i++) { setFunc(8, i, false); setFunc(i, 8, false); }
+        setFunc(sz - 8, 8, true);
+
+        if (ver >= 7) {
+          let rem = ver;
+          for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+          const vbits = (ver << 12) | rem;
+          for (let i = 0; i < 18; i++) {
+            const dark = ((vbits >>> i) & 1) === 1;
+            setFunc(sz - 11 + (i % 3), Math.floor(i / 3), dark);
+            setFunc(Math.floor(i / 3), sz - 11 + (i % 3), dark);
+          }
+        }
+
+        const allBits = [];
+        for (const cw of finalCW) for (let i = 7; i >= 0; i--) allBits.push((cw >>> i) & 1);
+        let bi = 0;
+        for (let right = sz - 1; right >= 1; right -= 2) {
+          if (right === 6) right = 5;
+          const upward = (((sz - 1 - right) / 2) & 1) === 0;
+          for (let step = 0; step < sz; step++) {
+            const r = upward ? (sz - 1 - step) : step;
+            for (let j = 0; j < 2; j++) {
+              const c = right - j;
+              if (!isFunc[r][c]) mat[r][c] = (bi < allBits.length ? allBits[bi++] : 0) ? 1 : -1;
+            }
+          }
+        }
+        for (let r = 0; r < sz; r++) for (let c = 0; c < sz; c++) {
+          if (!isFunc[r][c] && ((r + c) % 2 === 0)) mat[r][c] = -mat[r][c];
+        }
+        const fmtBits = 0x5412;
+        for (let i = 0; i <= 5; i++) setFunc(8, i, ((fmtBits >>> (14 - i)) & 1) === 1);
+        setFunc(8, 7, ((fmtBits >>> 8) & 1) === 1);
+        setFunc(8, 8, ((fmtBits >>> 7) & 1) === 1);
+        setFunc(7, 8, ((fmtBits >>> 6) & 1) === 1);
+        for (let i = 9; i < 15; i++) setFunc(14 - i, 8, ((fmtBits >>> (14 - i)) & 1) === 1);
+        for (let i = 0; i < 8; i++) setFunc(8, sz - 1 - i, ((fmtBits >>> i) & 1) === 1);
+        for (let i = 8; i < 15; i++) setFunc(sz - 15 + i, 8, ((fmtBits >>> i) & 1) === 1);
+        setFunc(sz - 8, 8, true);
+
+        return { size: sz, isDark: (r, c) => mat[r][c] === 1 };
+      }
+
+      function drawQr(canvas, text, size) {
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        canvas.width = size; canvas.height = size;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+        try {
+          const qr = makeQR(encodeURI(text));
+          const count = qr.size;
+          const quiet = Math.max(6, Math.floor(size * 0.08));
+          const cell = (size - quiet * 2) / count;
+          ctx.fillStyle = '#09090b';
+          for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) ctx.fillRect(quiet + c * cell, quiet + r * cell, Math.ceil(cell), Math.ceil(cell));
+          }
+        } catch (e) {}
+      }
+
+      function refreshAllQr() {
+        const r = getRound(activeRound);
+        const url = getRoundQrUrl(activeRound);
+        drawQr(document.getElementById('cornerQrCanvas'), url, 96);
+        drawQr(document.getElementById('centerQrCanvas'), url, 220);
+        drawQr(document.getElementById('modalQrCanvas'), url, 220);
+        const lbl = document.getElementById('cornerQrLabel');
+        if (lbl) lbl.textContent = `第 ${activeRound} 轮扫码`;
+        const cTitle = document.getElementById('centerQrTitle');
+        if (cTitle) cTitle.textContent = `微信扫码发弹幕 · 参与第 ${activeRound} 轮抽奖`;
+        const cMeta = document.getElementById('centerQrMeta');
+        if (cMeta) cMeta.textContent = `已参与 ${getUniqueParticipants(activeRound).length} 人`;
+        const mTitle = document.getElementById('qrModalTitle');
+        if (mTitle) mTitle.textContent = `第 ${activeRound} 轮二维码`;
+        const tok = document.getElementById('qrTokenDisplay');
+        if (tok) tok.textContent = r.token;
+      }
+
+      // ==================== EXACT GUARANTEED DRAW (SERVER-SIDE WHEN CONNECTED) ====================
+      function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+      }
+
+      async function startExactRoundDraw() {
+        const r = getRound(activeRound);
+        if (r.drawn && r.winners.length > 0) {
+          openWinnersRevealModal();
+          return;
+        }
+
+        let pool = getUniqueParticipants(activeRound);
+        if (activeRound === 2 && state.excludePrevWinners) {
+          const prevSet = new Set(state.rounds[1].winners.map(w => (w.studentId || w.winner).trim().toLowerCase()));
+          pool = pool.filter(u => !prevSet.has((u.studentId || u.name).trim().toLowerCase()));
+        }
+
+        if (pool.length === 0) {
+          showToast('当前轮次暂无符合条件的参与人数');
+          return;
+        }
+
+        const targetDrawCount = Math.max(1, Number(r.drawCount) || 1);
+        const actualCount = Math.min(pool.length, targetDrawCount);
+
+        const overlay = document.getElementById('rollingOverlay');
+        const nameEl = document.getElementById('rollingNameDisplay');
+        const subEl = document.getElementById('rollingSubInfo');
+        subEl.textContent = `第 ${activeRound} 轮 · 抽取 ${actualCount} 人`;
+        overlay.classList.remove('hidden');
+
+        // Run server-side draw in parallel with rolling animation when live backend is active
+        let serverDrawPromise = null;
+        if (backendCfg.mode === 'supabase' && sbClient) {
+          serverDrawPromise = sbClient.rpc('host_draw_winners', {
+            p_passcode: hostPasscode,
+            p_round_id: activeRound,
+            p_draw_count: targetDrawCount,
+            p_exclude_prev: state.excludePrevWinners
+          });
+        } else if (backendCfg.mode === 'custom') {
+          const base = getCustomApiBase();
+          if (base) {
+            serverDrawPromise = fetch(`${base}/api/host/draw`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Host-Key': hostPasscode },
+              body: JSON.stringify({ round: activeRound, drawCount: targetDrawCount })
+            }).then(res => res.json());
+          }
+        }
+
+        let ticks = 0;
+        const rollTimer = setInterval(async () => {
+          const pick = pool[Math.floor(Math.random() * pool.length)];
+          nameEl.textContent = pick.nickname || pick.name;
+          ticks++;
+          if (ticks >= 22) {
+            clearInterval(rollTimer);
+            if (serverDrawPromise) {
+              try {
+                const res = await serverDrawPromise;
+                overlay.classList.add('hidden');
+                if (backendCfg.mode === 'supabase') {
+                  if (res.error) { showToast(res.error.message || '服务端开奖失败'); return; }
+                  await pullSupabaseSnapshot();
+                } else if (backendCfg.mode === 'custom') {
+                  if (!res || !res.ok) { showToast((res && res.error) || '服务端开奖失败'); return; }
+                  r.winners = res.winners || [];
+                  r.drawn = true;
+                  r.collecting = false;
+                }
+                fireConfetti();
+                launchWinnersDanmaku(getRound(activeRound).winners, false);
+                renderHostScreen();
+                openWinnersRevealModal();
+              } catch (e) {
+                overlay.classList.add('hidden');
+                showToast('开奖请求失败，请检查网络连接');
+              }
+            } else {
+              overlay.classList.add('hidden');
+              finalizeLocalDraw(pool, actualCount);
+            }
+          }
+        }, 85);
+      }
+
+      function finalizeLocalDraw(pool, actualCount) {
+        const r = getRound(activeRound);
+        if (r.collecting) {
+          r.collecting = false;
+          broadcastRoundState(activeRound, false);
+        }
+        const configuredUnits = [];
+        r.prizes.forEach(p => {
+          const q = Math.max(0, Number(p.qty) || 0);
+          for (let i = 0; i < q; i++) configuredUnits.push({ icon: p.icon || '🎁', name: p.name || '迎新好礼' });
+        });
+        const shuffledPrizes = shuffle(configuredUnits);
+        const assignedPrizes = [];
+        for (let i = 0; i < actualCount; i++) {
+          if (i < shuffledPrizes.length) assignedPrizes.push(shuffledPrizes[i]);
+          else if (r.prizes.length > 0) {
+            const p = r.prizes[i % r.prizes.length];
+            assignedPrizes.push({ icon: p.icon || '🎁', name: p.name || '迎新好礼' });
+          } else assignedPrizes.push({ icon: '🎁', name: '迎新好礼' });
+        }
+
+        const shuffledPeople = shuffle(pool);
+        const tStr = nowTimeStr();
+        const winners = assignedPrizes.map((pr, i) => ({
+          id: `w_r${activeRound}_${Date.now()}_${i}`,
+          round: activeRound,
+          code: generateCode(activeRound),
+          winner: shuffledPeople[i].name,
+          nickname: shuffledPeople[i].nickname || shuffledPeople[i].name,
+          studentId: shuffledPeople[i].studentId || '',
+          icon: pr.icon,
+          prizeName: pr.name,
+          time: tStr
+        }));
+
+        r.winners = winners;
+        r.drawn = true;
+        saveState();
+
+        fireConfetti();
+        launchWinnersDanmaku(winners, true);
+        renderHostScreen();
+        openWinnersRevealModal();
+      }
+
+      function launchWinnersDanmaku(winners, pushToList = true) {
+        const r = getRound(activeRound);
+        (winners || []).forEach((w, idx) => {
+          const nickPart = (w.nickname && w.nickname !== w.winner) ? `（${w.nickname}）` : '';
+          const dm = {
+            id: `dm_win_${w.id}_${Date.now()}_${idx}`,
+            sender: w.winner,
+            nickname: w.nickname || w.winner,
+            studentId: w.studentId || '',
+            text: `🎉 恭喜【${w.winner}${nickPart}${w.studentId ? ' · ' + w.studentId : ''}】中奖 · ${w.icon} ${w.prizeName}`,
+            size: 32,
+            color: '#fef08a',
+            time: w.time,
+            status: 'approved',
+            isWinner: true
+          };
+          if (pushToList && !r.messages.some(m => m.isWinner && m.sender === w.winner && m.studentId === w.studentId)) {
+            r.messages.unshift(dm);
+          }
+          setTimeout(() => spawnBullet(dm), idx * 420);
+        });
+        if (pushToList) saveState();
+        renderSenderSidebar();
+      }
+
+      function openWinnersRevealModal() {
+        const r = getRound(activeRound);
+        const uniqueTotal = getUniqueParticipants(activeRound).length;
+        document.getElementById('revealModalTitle').textContent = `第 ${activeRound} 轮中奖名单`;
+        document.getElementById('revealModalSummary').textContent = `参与 ${uniqueTotal} 人 · 已抽出 ${r.winners.length} 人`;
+
+        document.getElementById('revealWinnersGrid').innerHTML = r.winners.map((w, idx) => `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#09090b] border border-white/10">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-lg bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-base shrink-0">${escapeHtml(w.icon)}</div>
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-white truncate">${idx + 1}. ${escapeHtml(w.winner)}${w.nickname && w.nickname !== w.winner ? ` <span class="text-xs text-amber-300/90 font-medium">(${escapeHtml(w.nickname)})</span>` : ''} <span class="text-xs font-mono text-zinc-400 font-normal">${escapeHtml(w.studentId || '')}</span></div>
+                <div class="text-xs text-amber-400 font-medium truncate">${escapeHtml(w.prizeName)}</div>
+              </div>
+            </div>
+            <span class="font-mono text-xs px-2 py-0.5 rounded bg-white/5 text-zinc-300 shrink-0">${escapeHtml(w.code)}</span>
+          </div>
+        `).join('');
+
+        document.getElementById('goNextRoundBtn').classList.toggle('hidden', activeRound >= 2);
+        const m = document.getElementById('winnersRevealModal');
+        m.classList.remove('hidden'); m.classList.add('flex');
+      }
+
+      function closeWinnersRevealModal() {
+        const m = document.getElementById('winnersRevealModal');
+        m.classList.add('hidden'); m.classList.remove('flex');
+      }
+
+      function openResetModal() {
+        document.getElementById('resetModalTitle').textContent = `重置第 ${activeRound} 轮`;
+        const m = document.getElementById('resetModal');
+        m.classList.remove('hidden'); m.classList.add('flex');
+      }
+      function closeResetModal() {
+        const m = document.getElementById('resetModal');
+        m.classList.add('hidden'); m.classList.remove('flex');
+      }
+
+      function fireConfetti() {
+        if (typeof window.confetti === 'function') {
+          window.confetti({
+            particleCount: 90, spread: 75, origin: { y: 0.6 },
+            colors: ['#f59e0b', '#fde047', '#fafafa', '#38bdf8']
+          });
+        }
+      }
+
+      // ==================== DANMAKU ENGINE ====================
+      function pickLane(stageHeight, itemHeight) {
+        const usableH = Math.max(200, stageHeight - 100);
+        const laneCount = Math.max(4, Math.min(8, Math.floor(usableH / Math.max(48, itemHeight + 12))));
+        const now = performance.now();
+        let bestLane = 0, oldest = Infinity;
+        for (let i = 0; i < laneCount; i++) {
+          if ((laneLastUsed[i] || 0) < oldest) { oldest = laneLastUsed[i] || 0; bestLane = i; }
+        }
+        laneLastUsed[bestLane] = now;
+        return Math.floor(16 + bestLane * (usableH / laneCount));
+      }
+
+      function spawnBullet(msg) {
+        const stage = document.getElementById('danmakuStage');
+        if (!stage) return;
+        const el = document.createElement('div');
+        el.className = 'danmaku-item' + (msg.isWinner ? ' danmaku-winner' : '');
+        const nick = (msg.nickname || msg.sender || '匿名').trim();
+        const winnerFullLabel = `${msg.sender}${msg.nickname && msg.nickname !== msg.sender ? '（' + msg.nickname + '）' : ''}${msg.studentId ? ' · ' + msg.studentId : ''}`;
+        const labelStr = msg.isWinner ? winnerFullLabel : nick;
+        el.innerHTML = `
+          <span class="danmaku-badge">${msg.isWinner ? '🏆 ' : ''}${escapeHtml(labelStr)}</span>
+          <span class="danmaku-text" style="font-size:${msg.size}px; color:${escapeHtml(msg.color)};">${escapeHtml(msg.text)}</span>
+        `;
+        el.addEventListener('click', () => openSpotlight(msg));
+        stage.appendChild(el);
+
+        const rect = el.getBoundingClientRect();
+        const stageRect = stage.getBoundingClientRect();
+        el.style.top = pickLane(stageRect.height || 480, rect.height || 44) + 'px';
+
+        const bullet = {
+          el,
+          senderLower: `${msg.sender} ${msg.nickname || ''} ${msg.studentId || ''}`.toLowerCase(),
+          x: (stageRect.width || 900) + 10,
+          width: rect.width || 240,
+          speed: msg.isWinner ? 94 : (108 + Math.random() * 42)
+        };
+        applySearchHighlightToBullet(bullet);
+        el.style.transform = `translate3d(${bullet.x}px, 0, 0)`;
+        el.style.left = '0px';
+        activeBullets.push(bullet);
+      }
+
+      function applySearchHighlightToBullet(b) {
+        const kw = searchKeyword.trim().toLowerCase();
+        if (!kw) {
+          b.el.classList.remove('danmaku-match', 'danmaku-dim');
+        } else if (b.senderLower.includes(kw)) {
+          b.el.classList.add('danmaku-match'); b.el.classList.remove('danmaku-dim');
+        } else {
+          b.el.classList.remove('danmaku-match'); b.el.classList.add('danmaku-dim');
+        }
+      }
+
+      function updateSearchHighlights() {
+        activeBullets.forEach(applySearchHighlightToBullet);
+        renderSenderSidebar();
+      }
+
+      function tickDanmaku(now) {
+        if (!lastFrameTime) lastFrameTime = now;
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        if (!isStrictGuestMode) {
+          for (let i = activeBullets.length - 1; i >= 0; i--) {
+            const b = activeBullets[i];
+            b.x -= b.speed * dt;
+            if (b.x + b.width < -40) { b.el.remove(); activeBullets.splice(i, 1); }
+            else b.el.style.transform = `translate3d(${b.x}px, 0, 0)`;
+          }
+        }
+        rafId = requestAnimationFrame(tickDanmaku);
+      }
+
+      function broadcastRoundState(rNum, collecting) {
+        if (channel && backendCfg.mode === 'local') {
+          try { channel.postMessage({ type: 'ROUND_STATE', round: rNum, collecting }); } catch (e) {}
+        }
+      }
+
+      function receiveMessage(rNum, item, broadcast = true) {
+        const r = getRound(rNum);
+        if (!r || r.messages.some(m => m.id === item.id)) return;
+        if (item.fromGuest && item.token && !item.token.startsWith(`R${rNum}-`)) return;
+        if (!item.status) item.status = 'approved';
+        r.messages.unshift(item);
+        if (r.messages.length > 300) r.messages.pop();
+        if (backendCfg.mode === 'local') saveState();
+
+        if (!isStrictGuestMode && rNum === activeRound) {
+          if (item.status === 'approved') spawnBullet(item);
+          renderHostScreen();
+        }
+        if (isStrictGuestMode) renderMobileHistory();
+
+        if (broadcast && channel && backendCfg.mode === 'local') {
+          try { channel.postMessage({ type: 'NEW_MSG', round: rNum, item }); } catch (e) {}
+        }
+      }
+
+      // ==================== MOBILE SUBMIT + COOLDOWN ====================
+      function startCooldown(seconds) {
+        cooldownRemaining = seconds;
+        clearInterval(cooldownTimer);
+        updateMobileLockBanner();
+        cooldownTimer = setInterval(() => {
+          cooldownRemaining--;
+          if (cooldownRemaining <= 0) {
+            cooldownRemaining = 0;
+            clearInterval(cooldownTimer);
+          }
+          updateMobileLockBanner();
+        }, 1000);
+      }
+
+      async function submitMobileDanmaku() {
+        const targetRound = guestRoundParam;
+        const r = getRound(targetRound);
+        if (cooldownRemaining > 0) return;
+        if (isGuestTokenTampered()) {
+          showToast('二维码轮次不符，请扫描大屏最新二维码');
+          return;
+        }
+        if (!r.collecting) {
+          showToast('本轮已停止收集');
+          return;
+        }
+
+        const nameEl = document.getElementById('mobileName');
+        const sidEl = document.getElementById('mobileStudentId');
+        const nickEl = document.getElementById('mobileNickname');
+        const textEl = document.getElementById('mobileText');
+
+        let cleanSender = (nameEl.value || '').trim();
+        let cleanSid = (sidEl.value || '').trim();
+        let cleanNick = (nickEl ? nickEl.value : '').trim();
+        const cleanText = (textEl.value || '').trim();
+
+        const bound = getBoundStudent();
+        if (bound) {
+          if (cleanSid && cleanSid !== bound.studentId) {
+            showToast(`本设备已绑定学号 ${bound.studentId}`);
+            syncDeviceBindUI();
+            return;
+          }
+          cleanSender = bound.realName;
+          cleanSid = bound.studentId;
+        }
+
+        if (!cleanSender) { showToast('请填写真实姓名'); return; }
+        if (!cleanSid || !/^[A-Za-z0-9]{4,20}$/.test(cleanSid)) {
+          showToast('请填写 4~20 位正确学号');
+          return;
+        }
+        if (!cleanNick) { showToast('请填写大屏显示的弹幕昵称'); return; }
+        if (!cleanText) { showToast('请输入弹幕内容'); return; }
+
+        const badWord = containsBannedWord(cleanText);
+        if (badWord) {
+          showToast('弹幕包含敏感词，请修改后发送');
+          return;
+        }
+
+        const devId = getDeviceUid();
+        const sendBtn = document.getElementById('mobileSendBtn');
+        sendBtn.disabled = true;
+
+        try {
+          if (backendCfg.mode === 'supabase' && sbClient) {
+            const { data, error } = await sbClient.rpc('submit_danmaku', {
+              p_round_id: targetRound,
+              p_token: guestTokenParam || r.token,
+              p_sender: cleanSender,
+              p_nickname: cleanNick,
+              p_student_id: cleanSid,
+              p_device_id: devId,
+              p_text: cleanText,
+              p_size: selectedSize,
+              p_color: selectedColor
+            });
+            if (error) {
+              showToast(error.message.replace(/^[A-Z_]+:\s*/, '') || '发送失败');
+              updateMobileLockBanner();
+              return;
+            }
+            bindDeviceStudent(cleanSender, cleanSid, cleanNick);
+            syncDeviceBindUI();
+            textEl.value = '';
+            updateMobilePreview();
+            startCooldown(APP_CONFIG.rateLimitSeconds || 5);
+            showToast(data && data.status === 'pending' ? '已提交审核，通过后上墙' : '发送成功');
+          } else if (backendCfg.mode === 'custom') {
+            const base = getCustomApiBase();
+            const res = await fetch(`${base}/api/danmaku`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                round: targetRound, token: guestTokenParam || r.token,
+                sender: cleanSender, nickname: cleanNick, studentId: cleanSid, deviceId: devId,
+                text: cleanText, size: selectedSize, color: selectedColor
+              })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              showToast(data.error || '发送失败');
+              updateMobileLockBanner();
+              return;
+            }
+            bindDeviceStudent(cleanSender, cleanSid, cleanNick);
+            syncDeviceBindUI();
+            textEl.value = '';
+            updateMobilePreview();
+            startCooldown(APP_CONFIG.rateLimitSeconds || 5);
+            showToast(data.message && data.message.status === 'pending' ? '已提交审核，通过后上墙' : '发送成功');
+          } else {
+            bindDeviceStudent(cleanSender, cleanSid, cleanNick);
+            syncDeviceBindUI();
+            const status = r.moderationEnabled ? 'pending' : 'approved';
+            receiveMessage(targetRound, {
+              id: `dm_r${targetRound}_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+              sender: cleanSender,
+              nickname: cleanNick,
+              studentId: cleanSid,
+              text: cleanText,
+              size: selectedSize,
+              color: selectedColor,
+              time: nowTimeStr(),
+              status,
+              isWinner: false,
+              fromGuest: true,
+              token: guestTokenParam || r.token
+            }, true);
+            textEl.value = '';
+            updateMobilePreview();
+            startCooldown(APP_CONFIG.rateLimitSeconds || 5);
+            showToast(status === 'pending' ? '已提交审核，通过后上墙' : '发送成功');
+          }
+        } catch (e) {
+          showToast('网络异常，请重试');
+          updateMobileLockBanner();
+        }
+      }
+
+      // ==================== RENDER: HOST SCREEN & STAGE MODE ====================
+      function renderHostScreen() {
+        const r = getRound(activeRound);
+        const uniqueList = getUniqueParticipants(activeRound);
+        const approvedList = getApprovedMessages(activeRound);
+        const pendingList = getPendingMessages(activeRound);
+
+        // Host Auth & Stage Mode layout isolation
+        const effectiveStageOnly = !isHostUnlocked || isStageMode;
+        document.body.classList.toggle('stage-only', effectiveStageOnly);
+
+        document.getElementById('publicHeaderActions').classList.toggle('hidden', isHostUnlocked);
+        document.getElementById('hostHeaderActions').classList.toggle('hidden', !isHostUnlocked);
+        document.getElementById('operatorBar').classList.toggle('hidden', effectiveStageOnly);
+
+        const showSidebar = !effectiveStageOnly && sidebarVisible;
+        document.getElementById('senderSidebar').classList.toggle('hidden', !showSidebar);
+        const stageCol = document.getElementById('stageCol');
+        stageCol.classList.toggle('lg:col-span-9', showSidebar);
+        stageCol.classList.toggle('lg:col-span-12', !showSidebar);
+
+        const stageModeBtnText = document.getElementById('stageModeBtnText');
+        if (stageModeBtnText) stageModeBtnText.textContent = isStageMode ? '退出舞台' : '舞台模式';
+
+        // Empty-Stage Centered Large QR vs Corner QR
+        const isEmptyStage = effectiveStageOnly && approvedList.length === 0;
+        document.getElementById('centerEmptyQr').classList.toggle('hidden', !isEmptyStage);
+        document.getElementById('cornerQrBtn').classList.toggle('hidden', isEmptyStage);
+        document.getElementById('stageWatermark').classList.toggle('hidden', isEmptyStage);
+
+        // Round Pills & Status
+        document.getElementById('roundNumberPill').textContent = `第 ${activeRound} 轮`;
+        document.querySelectorAll('.round-btn').forEach(btn => {
+          const act = Number(btn.dataset.round) === activeRound;
+          btn.classList.toggle('round-btn-active', act);
+          btn.classList.toggle('text-zinc-400', !act);
+        });
+
+        document.getElementById('stageWatermarkSub').textContent = `第 ${activeRound} 轮迎新互动`;
+        document.getElementById('uniqueCountStat').textContent = uniqueList.length;
+
+        const drawInput = document.getElementById('drawCountInput');
+        if (drawInput && document.activeElement !== drawInput) {
+          drawInput.value = r.drawCount;
+        }
+
+        const dot = document.getElementById('roundStatusDot');
+        const collectText = document.getElementById('collectBtnText');
+        const drawText = document.getElementById('drawActionText');
+
+        if (r.drawn) {
+          dot.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-medium shrink-0';
+          dot.innerHTML = `<span>已开奖 · ${r.winners.length}人</span>`;
+          collectText.textContent = r.collecting ? '停止弹幕' : '恢复弹幕';
+          drawText.textContent = '中奖名单';
+        } else if (r.collecting) {
+          dot.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-medium shrink-0';
+          dot.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>收集中</span>`;
+          collectText.textContent = '停止弹幕';
+          drawText.textContent = `抽取 ${r.drawCount} 人`;
+        } else {
+          dot.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-300 text-xs font-medium shrink-0';
+          dot.innerHTML = `<span>已截单</span>`;
+          collectText.textContent = '恢复弹幕';
+          drawText.textContent = `抽取 ${r.drawCount} 人`;
+        }
+
+        // Rehearsal test button isolation
+        const seedBtn = document.getElementById('seed20PeopleBtn');
+        if (seedBtn) seedBtn.classList.toggle('hidden', !state.rehearsalMode);
+
+        // Pending moderation badge
+        const pendBtn = document.getElementById('pendingQueueToggleBtn');
+        if (pendBtn) {
+          const showPend = r.moderationEnabled || pendingList.length > 0;
+          pendBtn.classList.toggle('hidden', !showPend);
+          pendBtn.textContent = `待审 ${pendingList.length}`;
+          pendBtn.className = showPend
+            ? (pendingQueueFilter
+                ? 'px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-400 text-[#09090b] transition'
+                : 'px-2 py-0.5 rounded-md text-[11px] font-semibold border border-amber-400/40 bg-amber-400/15 text-amber-300 transition')
+            : 'hidden';
+        }
+
+        updateSyncBadgeUI();
+        refreshAllQr();
+        if (showSidebar) renderSenderSidebar();
+      }
+
+      function renderSenderSidebar() {
+        const r = getRound(activeRound);
+        const uniqueList = getUniqueParticipants(activeRound);
+        const winnerSet = new Set(r.winners.map(w => (w.studentId || w.winner).trim().toLowerCase()));
+        const kw = searchKeyword.trim().toLowerCase();
+
+        document.getElementById('sidebarTitle').textContent = pendingQueueFilter ? `待审核弹幕` : `第 ${activeRound} 轮名单`;
+        document.getElementById('sidebarCounts').textContent = `${uniqueList.length}人`;
+
+        const onlyBtn = document.getElementById('onlyWinnersToggleBtn');
+        onlyBtn.className = onlyWinnersFilter
+          ? 'px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-400 text-[#09090b] transition'
+          : 'px-2 py-0.5 rounded-md text-[11px] font-semibold border border-white/10 bg-[#18181c] text-zinc-400 hover:text-amber-300 transition';
+
+        document.getElementById('clearSearchBtn').classList.toggle('hidden', !kw);
+
+        const chipsEl = document.getElementById('senderChips');
+        const displayPeople = onlyWinnersFilter
+          ? uniqueList.filter(u => winnerSet.has((u.studentId || u.name).toLowerCase()))
+          : uniqueList;
+
+        chipsEl.innerHTML = displayPeople.length === 0
+          ? `<span class="text-[11px] text-zinc-600">暂无</span>`
+          : displayPeople.map(u => {
+              const isWin = winnerSet.has((u.studentId || u.name).toLowerCase());
+              const active = kw && (u.name.toLowerCase() === kw || (u.studentId || '').toLowerCase() === kw);
+              const cls = active
+                ? 'bg-amber-400 text-[#09090b] border-amber-400'
+                : isWin
+                  ? 'bg-amber-400/15 text-amber-300 border-amber-400/40'
+                  : 'bg-[#18181c] text-zinc-300 border-white/10 hover:border-white/30';
+              const nickTag = (u.nickname && u.nickname !== u.name) ? `(${u.nickname})` : '';
+              const label = u.studentId ? `${u.name}${nickTag} ${u.studentId.slice(-4)}` : `${u.name}${nickTag}`;
+              return `<button type="button" data-pick-sender="${escapeAttr(u.studentId || u.name)}" class="px-2 py-0.5 rounded-md text-[11px] font-medium border transition ${cls}">${isWin ? '🏆 ' : ''}${escapeHtml(label)}</button>`;
+            }).join('');
+
+        const listEl = document.getElementById('screenHistoryList');
+
+        if (pendingQueueFilter) {
+          const pending = getPendingMessages(activeRound);
+          listEl.innerHTML = pending.length === 0
+            ? `<div class="text-center py-8 text-xs text-zinc-600">暂无待审核弹幕</div>`
+            : pending.map(m => {
+                const nickStr = (m.nickname && m.nickname !== m.sender) ? `（${m.nickname}）` : '';
+                const displayLabel = m.studentId ? `${m.sender}${nickStr} · ${m.studentId}` : `${m.sender}${nickStr}`;
+                return `
+                  <div class="p-2.5 rounded-xl bg-[#09090b] border border-amber-400/35 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[11px] font-bold text-amber-300 truncate">${escapeHtml(displayLabel)}</span>
+                      <span class="text-[10px] text-zinc-600 tabular-nums">${escapeHtml(m.time)}</span>
+                    </div>
+                    <div class="text-xs text-white break-words">${escapeHtml(m.text)}</div>
+                    <div class="flex items-center gap-1.5 pt-1">
+                      <button type="button" data-mod-approve="${m.id}" class="flex-1 py-1 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">通过上墙</button>
+                      <button type="button" data-mod-reject="${m.id}" class="px-2.5 py-1 rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-300 text-[11px] font-semibold">拦截</button>
+                    </div>
+                  </div>
+                `;
+              }).join('');
+          return;
+        }
+
+        const filtered = getApprovedMessages(activeRound).filter(m => {
+          const mKey = (m.studentId || m.sender).trim().toLowerCase();
+          if (onlyWinnersFilter && !m.isWinner && !winnerSet.has(mKey)) return false;
+          if (!kw) return true;
+          return m.sender.toLowerCase().includes(kw) || (m.nickname || '').toLowerCase().includes(kw) || (m.studentId || '').toLowerCase().includes(kw) || m.text.toLowerCase().includes(kw);
+        });
+
+        listEl.innerHTML = filtered.length === 0
+          ? `<div class="text-center py-8 text-xs text-zinc-600">暂无弹幕</div>`
+          : filtered.slice(0, 60).map(m => {
+              const isWin = m.isWinner || winnerSet.has((m.studentId || m.sender).trim().toLowerCase());
+              const isMatch = kw && (m.sender.toLowerCase().includes(kw) || (m.nickname || '').toLowerCase().includes(kw) || (m.studentId || '').toLowerCase().includes(kw));
+              const nickStr = (m.nickname && m.nickname !== m.sender) ? `（${m.nickname}）` : '';
+              const displayLabel = m.studentId ? `${m.sender}${nickStr} · ${m.studentId}` : `${m.sender}${nickStr}`;
+              return `
+                <div data-focus-id="${m.id}" class="p-2.5 rounded-xl cursor-pointer transition border ${
+                  isWin || isMatch ? 'bg-amber-400/10 border-amber-400/45' : 'bg-[#09090b] border-white/8 hover:border-white/25'
+                }">
+                  <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="text-[11px] font-bold truncate ${isWin || isMatch ? 'text-amber-300' : 'text-zinc-300'}">${isWin ? '🏆 ' : ''}${escapeHtml(displayLabel)}</span>
+                    <span class="text-[10px] text-zinc-600 tabular-nums shrink-0">${escapeHtml(m.time)}</span>
+                  </div>
+                  <div class="text-xs font-medium break-words" style="color:${escapeHtml(m.color)};">${escapeHtml(m.text)}</div>
+                </div>
+              `;
+            }).join('');
+      }
+
+      // ==================== RENDER: PRIZE & GUARD MODALS ====================
+      function renderPrizeEditor() {
+        const r = getRound(editPrizeRound);
+        document.querySelectorAll('.edit-round-tab').forEach(btn => {
+          const act = Number(btn.dataset.editRound) === editPrizeRound;
+          btn.className = act
+            ? 'edit-round-tab px-3 py-1 rounded-md text-xs font-bold bg-white text-[#09090b] transition'
+            : 'edit-round-tab px-3 py-1 rounded-md text-xs font-medium text-zinc-400 hover:text-white transition';
+        });
+        document.getElementById('excludePrevWinnersToggle').checked = state.excludePrevWinners;
+        document.getElementById('editRoundPrizeTotal').textContent = `奖品总计 ${getRoundPrizeTotal(editPrizeRound)} 份`;
+        document.getElementById('seed20PeopleBtn').classList.toggle('hidden', !state.rehearsalMode);
+
+        document.getElementById('prizeEditorList').innerHTML = r.prizes.map(p => `
+          <div data-prize-id="${p.id}" class="flex items-center gap-2 p-2 rounded-xl bg-[#09090b] border border-white/10">
+            <input type="text" data-pfield="icon" value="${escapeAttr(p.icon)}" maxlength="4"
+              class="w-10 h-9 rounded-lg bg-[#18181c] border border-white/10 text-center text-sm text-white focus:outline-none focus:border-amber-400" />
+            <input type="text" data-pfield="name" value="${escapeAttr(p.name)}" placeholder="奖品名称"
+              class="flex-1 h-9 px-2.5 rounded-lg bg-[#18181c] border border-white/10 text-xs text-white focus:outline-none focus:border-amber-400" />
+            <input type="number" min="1" max="500" data-pfield="qty" value="${p.qty}"
+              class="w-16 h-9 px-2 rounded-lg bg-[#18181c] border border-white/10 text-xs text-amber-400 font-bold text-center tabular-nums focus:outline-none focus:border-amber-400" />
+            <button type="button" data-del-prize="${p.id}" ${r.prizes.length <= 1 ? 'disabled' : ''}
+              class="h-9 px-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-300 hover:bg-rose-500/20 disabled:opacity-30 text-xs transition">删</button>
+          </div>
+        `).join('');
+      }
+
+      function renderGuardModal() {
+        const r = getRound(activeRound);
+        document.getElementById('moderationToggle').checked = Boolean(r.moderationEnabled);
+        document.getElementById('bannedWordsInput').value = (state.bannedWords || []).join('，');
+        document.getElementById('rehearsalModeToggle').checked = Boolean(state.rehearsalMode);
+        document.getElementById('sbUrlInput').value = backendCfg.supabaseUrl || '';
+        document.getElementById('sbKeyInput').value = backendCfg.supabaseAnonKey || '';
+        document.getElementById('customApiInput').value = backendCfg.apiBaseUrl || '';
+        renderBackendModeTabs(draftBackendMode);
+      }
+
+      function renderBackendModeTabs(mode) {
+        draftBackendMode = mode;
+        document.querySelectorAll('.bmode-btn').forEach(btn => {
+          const act = btn.dataset.bmode === mode;
+          btn.className = act
+            ? 'bmode-btn h-9 rounded-lg bg-white text-[#09090b] text-xs font-bold transition'
+            : 'bmode-btn h-9 rounded-lg bg-[#09090b] border border-white/15 text-xs font-semibold text-zinc-400 hover:text-white transition';
+        });
+        document.getElementById('supabaseConfigBox').classList.toggle('hidden', mode !== 'supabase');
+        document.getElementById('customConfigBox').classList.toggle('hidden', mode !== 'custom');
+      }
+
+      // ==================== RENDER: MOBILE VIEW ====================
+      function syncDeviceBindUI() {
+        const bound = getBoundStudent();
+        const nameEl = document.getElementById('mobileName');
+        const sidEl = document.getElementById('mobileStudentId');
+        const nickEl = document.getElementById('mobileNickname');
+        const banner = document.getElementById('deviceBoundBanner');
+        const text = document.getElementById('deviceBoundText');
+        if (!nameEl || !sidEl || !banner) return;
+        if (bound) {
+          nameEl.value = bound.realName; sidEl.value = bound.studentId;
+          if (nickEl && !nickEl.value && bound.nickname) nickEl.value = bound.nickname;
+          nameEl.disabled = true; sidEl.disabled = true;
+          text.textContent = `已绑定：${bound.realName}（${bound.studentId}）`;
+          banner.classList.remove('hidden');
+        } else {
+          nameEl.disabled = false; sidEl.disabled = false;
+          banner.classList.add('hidden');
+        }
+        updateMobilePreview();
+      }
+
+      function updateMobilePreview() {
+        const nickEl = document.getElementById('mobileNickname');
+        const nick = (nickEl ? nickEl.value : '').trim() || '弹幕昵称';
+        const text = (document.getElementById('mobileText').value || '').trim() || '迎新晚会冲冲冲！';
+        document.getElementById('previewBadge').textContent = nick;
+        const prev = document.getElementById('previewText');
+        prev.textContent = text;
+        prev.style.fontSize = selectedSize + 'px';
+        prev.style.color = selectedColor;
+        document.getElementById('charCount').textContent = `${document.getElementById('mobileText').value.length}/40`;
+      }
+
+      function updateMobileLockBanner() {
+        const r = getRound(guestRoundParam);
+        document.getElementById('mobileRoundBadge').textContent = `第 ${guestRoundParam} 轮互动`;
+        const tampered = isGuestTokenTampered();
+        const stopped = !r.collecting || tampered;
+        const banner = document.getElementById('mobileStoppedBanner');
+        const title = document.getElementById('mobileStoppedTitle');
+        banner.classList.toggle('hidden', !stopped);
+        title.textContent = tampered ? '二维码已过期或轮次不符，请扫描大屏最新二维码' : '本轮已停止收集，请抬头看大屏开奖';
+        const sendBtn = document.getElementById('mobileSendBtn');
+        const sendTxt = document.getElementById('mobileSendBtnText');
+        if (stopped) {
+          sendBtn.disabled = true;
+          sendTxt.textContent = '已停止发送';
+        } else if (cooldownRemaining > 0) {
+          sendBtn.disabled = true;
+          sendTxt.textContent = `冷却中 (${cooldownRemaining}s)`;
+        } else {
+          sendBtn.disabled = false;
+          sendTxt.textContent = '发送弹幕';
+        }
+      }
+
+      function renderMobileHistory() {
+        const r = getRound(guestRoundParam);
+        const bound = getBoundStudent();
+        const mine = bound ? r.messages.filter(m => !m.isWinner && m.studentId === bound.studentId).slice(0, 6) : [];
+        document.getElementById('mobileJoinedStatus').classList.toggle('hidden', mine.length === 0);
+        const box = document.getElementById('mobileSentList');
+        box.innerHTML = mine.length === 0
+          ? `<div class="text-center py-2 text-zinc-600">暂无记录</div>`
+          : mine.map(m => `
+              <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#09090b] border border-white/8">
+                <span class="truncate font-medium" style="color:${escapeHtml(m.color)};">${escapeHtml(m.text)}</span>
+                <span class="text-[10px] text-zinc-500 tabular-nums shrink-0">${m.status === 'pending' ? '审核中' : escapeHtml(m.time)}</span>
+              </div>
+            `).join('');
+      }
+
+      // ==================== SPOTLIGHT & HELPERS ====================
+      let spotlightMsg = null;
+      function openSpotlight(msg) {
+        spotlightMsg = msg;
+        const nick = (msg.nickname || msg.sender || '匿名').trim();
+        const nickPart = (msg.nickname && msg.nickname !== msg.sender) ? `（${msg.nickname}）` : '';
+        const fullLabel = `${msg.sender}${nickPart}${msg.studentId ? ' · ' + msg.studentId : ''}`;
+        const label = (msg.isWinner || (isHostUnlocked && !isStageMode)) ? fullLabel : nick;
+        document.getElementById('spotlightSender').textContent = (msg.isWinner ? '🏆 ' : '') + label;
+        const cEl = document.getElementById('spotlightContent');
+        cEl.textContent = msg.text; cEl.style.color = msg.color;
+        cEl.style.fontSize = Math.min(42, Math.max(24, msg.size + 4)) + 'px';
+        document.getElementById('spotlightCard').classList.remove('hidden');
+      }
+      function closeSpotlight() {
+        document.getElementById('spotlightCard').classList.add('hidden');
+        spotlightMsg = null;
+      }
+
+      function switchRound(num) {
+        activeRound = num;
+        state.activeRound = num;
+        saveState();
+        activeBullets.forEach(b => b.el.remove());
+        activeBullets = [];
+        searchKeyword = '';
+        pendingQueueFilter = false;
+        const si = document.getElementById('screenSearchInput');
+        if (si) si.value = '';
+        renderHostScreen();
+        showToast(`已切换到第 ${num} 轮`);
+      }
+
+      function exportAllWinnersCsv() {
+        const all = [...state.rounds[1].winners, ...state.rounds[2].winners];
+        if (all.length === 0) { showToast('暂无中奖名单'); return; }
+        const rows = [['轮次', '兑奖码', '真实姓名', '昵称', '学号', '奖品', '时间']];
+        all.forEach(w => rows.push([`第${w.round}轮`, w.code, w.winner, w.nickname || w.winner, w.studentId || '', w.prizeName, w.time]));
+        const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = '电子信息工程学院_中奖名单.csv'; a.click();
+        URL.revokeObjectURL(url);
+        showToast('已导出 CSV');
+      }
+
+      async function moderateMessage(msgId, newStatus) {
+        const r = getRound(activeRound);
+        const msg = r.messages.find(m => m.id === msgId);
+        if (!msg) return;
+        msg.status = newStatus;
+        if (backendCfg.mode === 'supabase' && sbClient) {
+          await sbClient.rpc('host_moderate_message', { p_passcode: hostPasscode, p_message_id: msgId, p_status: newStatus });
+        } else if (backendCfg.mode === 'custom') {
+          const base = getCustomApiBase();
+          if (base) {
+            await fetch(`${base}/api/host/moderate`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Host-Key': hostPasscode },
+              body: JSON.stringify({ round: activeRound, messageId: msgId, status: newStatus })
+            });
+          }
+        } else {
+          saveState();
+        }
+        if (newStatus === 'approved') spawnBullet(msg);
+        renderHostScreen();
+      }
+
+      // ==================== EVENTS ====================
+      function bindEvents() {
+        const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+
+        // Host Auth Modal
+        function openHostAuthModal() {
+          const hint = document.getElementById('hostAuthHint');
+          if (hint) {
+            hint.textContent = backendCfg.mode === 'local'
+              ? `本地演示默认口令：${APP_CONFIG.localHostPasscode || 'EIE2026'}`
+              : '请输入服务端配置的主持人口令';
+          }
+          const m = document.getElementById('hostAuthModal');
+          m.classList.remove('hidden'); m.classList.add('flex');
+          setTimeout(() => { const inp = document.getElementById('hostPasscodeInput'); if (inp) inp.focus(); }, 60);
+        }
+        function closeHostAuthModal() {
+          const m = document.getElementById('hostAuthModal');
+          m.classList.add('hidden'); m.classList.remove('flex');
+        }
+        on('openHostAuthBtn', 'click', openHostAuthModal);
+        on('closeHostAuthBtn', 'click', closeHostAuthModal);
+        on('hostAuthModal', 'click', (e) => { if (e.target.id === 'hostAuthModal') closeHostAuthModal(); });
+
+        on('hostAuthForm', 'submit', async (e) => {
+          e.preventDefault();
+          const inp = document.getElementById('hostPasscodeInput');
+          const pass = (inp.value || '').trim();
+          const ok = await verifyHostPasscode(pass);
+          if (!ok) {
+            showToast('口令错误，请重试');
+            inp.select();
+            return;
+          }
+          hostPasscode = pass;
+          isHostUnlocked = true;
+          isStageMode = false;
+          saveHostSession(pass);
+          inp.value = '';
+          closeHostAuthModal();
+          renderHostScreen();
+          showToast('已进入主持人控制台');
+        });
+
+        on('lockHostBtn', 'click', () => {
+          hostPasscode = '';
+          isHostUnlocked = false;
+          isStageMode = true;
+          saveHostSession('');
+          renderHostScreen();
+          showToast('控制台已锁定为纯舞台投屏');
+        });
+
+        // Stage Mode Toggle + Keyboard Shortcut F
+        function toggleStageMode() {
+          if (!isHostUnlocked) return;
+          isStageMode = !isStageMode;
+          renderHostScreen();
+        }
+        on('toggleStageModeBtn', 'click', toggleStageMode);
+        window.addEventListener('keydown', (e) => {
+          if (isStrictGuestMode || !isHostUnlocked) return;
+          const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+          if (tag === 'input' || tag === 'textarea') return;
+          if (e.key === 'f' || e.key === 'F') {
+            e.preventDefault();
+            toggleStageMode();
+          } else if (e.key === 'Escape' && isStageMode) {
+            isStageMode = false;
+            renderHostScreen();
+          }
+        });
+
+        // Guard & Backend Modal
+        function openGuardModal() {
+          draftBackendMode = backendCfg.mode;
+          renderGuardModal();
+          const m = document.getElementById('guardModal');
+          m.classList.remove('hidden'); m.classList.add('flex');
+        }
+        function closeGuardModal() {
+          const m = document.getElementById('guardModal');
+          m.classList.add('hidden'); m.classList.remove('flex');
+        }
+        on('openGuardModalBtn', 'click', openGuardModal);
+        on('closeGuardModalBtn', 'click', closeGuardModal);
+        on('guardModal', 'click', (e) => { if (e.target.id === 'guardModal') closeGuardModal(); });
+        document.querySelectorAll('.bmode-btn').forEach(btn => {
+          btn.addEventListener('click', () => renderBackendModeTabs(btn.dataset.bmode));
+        });
+        on('saveGuardSettingsBtn', 'click', async () => {
+          const r = getRound(activeRound);
+          r.moderationEnabled = document.getElementById('moderationToggle').checked;
+          state.rehearsalMode = document.getElementById('rehearsalModeToggle').checked;
+          const rawWords = document.getElementById('bannedWordsInput').value || '';
+          state.bannedWords = rawWords.split(/[,，\n]+/).map(s => s.trim()).filter(Boolean);
+          saveState();
+
+          const modeChanged = backendCfg.mode !== draftBackendMode
+            || backendCfg.supabaseUrl !== document.getElementById('sbUrlInput').value.trim()
+            || backendCfg.supabaseAnonKey !== document.getElementById('sbKeyInput').value.trim()
+            || backendCfg.apiBaseUrl !== document.getElementById('customApiInput').value.trim();
+
+          backendCfg.mode = draftBackendMode;
+          backendCfg.supabaseUrl = document.getElementById('sbUrlInput').value.trim();
+          backendCfg.supabaseAnonKey = document.getElementById('sbKeyInput').value.trim();
+          backendCfg.apiBaseUrl = document.getElementById('customApiInput').value.trim();
+          saveBackendCfg();
+
+          closeGuardModal();
+          if (modeChanged) await initBackend();
+          else await syncHostRoundUpdate(activeRound, { moderationEnabled: r.moderationEnabled, bannedWords: state.bannedWords });
+          renderHostScreen();
+          showToast('现场保护与后端设置已应用');
+        });
+
+        document.querySelectorAll('.round-btn').forEach(btn => {
+          btn.addEventListener('click', () => switchRound(Number(btn.dataset.round)));
+        });
+
+        // Editable draw count controls
+        function setDrawCount(val) {
+          const v = Math.max(1, Math.min(500, parseInt(val, 10) || 1));
+          getRound(activeRound).drawCount = v;
+          saveState();
+          syncHostRoundUpdate(activeRound, { drawCount: v });
+          renderHostScreen();
+        }
+        on('decDrawCountBtn', 'click', () => setDrawCount((Number(getRound(activeRound).drawCount) || 1) - 1));
+        on('incDrawCountBtn', 'click', () => setDrawCount((Number(getRound(activeRound).drawCount) || 1) + 1));
+        on('drawCountInput', 'input', (e) => {
+          const parsed = parseInt(e.target.value, 10);
+          if (!isNaN(parsed) && parsed >= 1) {
+            getRound(activeRound).drawCount = Math.min(500, parsed);
+            saveState();
+            const r = getRound(activeRound);
+            if (!r.drawn) document.getElementById('drawActionText').textContent = `抽取 ${r.drawCount} 人`;
+          }
+        });
+        on('drawCountInput', 'blur', (e) => setDrawCount(e.target.value));
+
+        on('toggleCollectBtn', 'click', async () => {
+          const r = getRound(activeRound);
+          r.collecting = !r.collecting;
+          saveState();
+          broadcastRoundState(activeRound, r.collecting);
+          await syncHostRoundUpdate(activeRound, { collecting: r.collecting });
+          renderHostScreen();
+          showToast(r.collecting ? '已恢复收集' : '已停止弹幕收集');
+        });
+
+        on('startRoundDrawBtn', 'click', startExactRoundDraw);
+
+        // Reset Round Modal
+        on('openResetModalBtn', 'click', openResetModal);
+        on('resetFromRevealBtn', 'click', () => { closeWinnersRevealModal(); openResetModal(); });
+        on('closeResetModalBtn', 'click', closeResetModal);
+        on('resetModal', 'click', (e) => { if (e.target.id === 'resetModal') closeResetModal(); });
+
+        on('resetDrawOnlyBtn', 'click', async () => {
+          const r = getRound(activeRound);
+          if (backendCfg.mode === 'supabase' && sbClient) {
+            const { error } = await sbClient.rpc('host_reset_round', { p_passcode: hostPasscode, p_round_id: activeRound, p_full_clear: false });
+            if (error) { showToast(error.message || '重置失败'); return; }
+            await pullSupabaseSnapshot();
+          } else if (backendCfg.mode === 'custom') {
+            const base = getCustomApiBase();
+            if (base) {
+              await fetch(`${base}/api/host/reset`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Host-Key': hostPasscode },
+                body: JSON.stringify({ round: activeRound, fullClear: false })
+              });
+            }
+          }
+          r.drawn = false;
+          r.winners = [];
+          r.messages = r.messages.filter(m => !m.isWinner);
+          saveState();
+          closeResetModal();
+          renderHostScreen();
+          showToast(`第 ${activeRound} 轮已重置，可重新抽奖`);
+        });
+
+        on('resetFullRoundBtn', 'click', async () => {
+          const r = getRound(activeRound);
+          const newTok = randomToken(activeRound);
+          if (backendCfg.mode === 'supabase' && sbClient) {
+            const { error } = await sbClient.rpc('host_reset_round', {
+              p_passcode: hostPasscode, p_round_id: activeRound, p_full_clear: true, p_new_token: newTok
+            });
+            if (error) { showToast(error.message || '重置失败'); return; }
+            await pullSupabaseSnapshot();
+          } else if (backendCfg.mode === 'custom') {
+            const base = getCustomApiBase();
+            if (base) {
+              await fetch(`${base}/api/host/reset`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Host-Key': hostPasscode },
+                body: JSON.stringify({ round: activeRound, fullClear: true })
+              });
+            }
+          }
+          r.drawn = false;
+          r.collecting = true;
+          r.winners = [];
+          r.messages = [];
+          r.token = newTok;
+          saveState();
+          broadcastRoundState(activeRound, true);
+          activeBullets.forEach(b => b.el.remove());
+          activeBullets = [];
+          closeResetModal();
+          renderHostScreen();
+          showToast(`第 ${activeRound} 轮已清空并换新二维码`);
+        });
+
+        // Reveal Modal
+        on('closeRevealModalBtn', 'click', closeWinnersRevealModal);
+        on('winnersRevealModal', 'click', (e) => { if (e.target.id === 'winnersRevealModal') closeWinnersRevealModal(); });
+        on('replayWinnersDanmakuBtn', 'click', () => {
+          closeWinnersRevealModal();
+          launchWinnersDanmaku(getRound(activeRound).winners, false);
+        });
+        on('exportRoundCsvBtn', 'click', exportAllWinnersCsv);
+        on('goNextRoundBtn', 'click', () => { closeWinnersRevealModal(); switchRound(2); });
+
+        // Search & Sidebar
+        on('screenSearchInput', 'input', (e) => { searchKeyword = e.target.value; updateSearchHighlights(); });
+        on('clearSearchBtn', 'click', () => {
+          searchKeyword = '';
+          const si = document.getElementById('screenSearchInput');
+          if (si) si.value = '';
+          updateSearchHighlights();
+        });
+        on('onlyWinnersToggleBtn', 'click', () => {
+          onlyWinnersFilter = !onlyWinnersFilter;
+          if (onlyWinnersFilter) pendingQueueFilter = false;
+          renderSenderSidebar();
+        });
+        on('pendingQueueToggleBtn', 'click', () => {
+          pendingQueueFilter = !pendingQueueFilter;
+          if (pendingQueueFilter) onlyWinnersFilter = false;
+          renderHostScreen();
+        });
+        on('senderChips', 'click', (e) => {
+          const btn = e.target.closest('[data-pick-sender]');
+          if (!btn) return;
+          const val = btn.dataset.pickSender;
+          searchKeyword = (searchKeyword.trim().toLowerCase() === val.toLowerCase()) ? '' : val;
+          const si = document.getElementById('screenSearchInput');
+          if (si) si.value = searchKeyword;
+          updateSearchHighlights();
+        });
+        on('screenHistoryList', 'click', (e) => {
+          const approveBtn = e.target.closest('[data-mod-approve]');
+          if (approveBtn) { moderateMessage(approveBtn.dataset.modApprove, 'approved'); return; }
+          const rejectBtn = e.target.closest('[data-mod-reject]');
+          if (rejectBtn) { moderateMessage(rejectBtn.dataset.modReject, 'rejected'); return; }
+          const card = e.target.closest('[data-focus-id]');
+          if (!card) return;
+          const msg = getRound(activeRound).messages.find(m => m.id === card.dataset.focusId);
+          if (msg) openSpotlight(msg);
+        });
+
+        on('closeSpotlightBtn', 'click', closeSpotlight);
+        on('replaySpotlightBtn', 'click', () => {
+          if (spotlightMsg) { const c = Object.assign({}, spotlightMsg); closeSpotlight(); spawnBullet(c); }
+        });
+
+        on('toggleSidebarBtn', 'click', () => {
+          sidebarVisible = !sidebarVisible;
+          renderHostScreen();
+        });
+
+        on('clearStageBtn', 'click', () => {
+          activeBullets.forEach(b => b.el.remove());
+          activeBullets = [];
+          showToast('已清屏');
+        });
+
+        // Prize modal
+        function openPrizeModal() {
+          editPrizeRound = activeRound;
+          renderPrizeEditor();
+          const m = document.getElementById('prizeModal');
+          m.classList.remove('hidden'); m.classList.add('flex');
+        }
+        function closePrizeModal() {
+          const m = document.getElementById('prizeModal');
+          m.classList.add('hidden'); m.classList.remove('flex');
+          syncHostRoundUpdate(editPrizeRound, { prizes: getRound(editPrizeRound).prizes, excludePrevWinners: state.excludePrevWinners });
+          renderHostScreen();
+        }
+        on('openPrizeModalBtn', 'click', openPrizeModal);
+        on('closePrizeModalBtn', 'click', closePrizeModal);
+        on('savePrizeDoneBtn', 'click', closePrizeModal);
+        on('prizeModal', 'click', (e) => { if (e.target.id === 'prizeModal') closePrizeModal(); });
+
+        document.querySelectorAll('.edit-round-tab').forEach(btn => {
+          btn.addEventListener('click', () => { editPrizeRound = Number(btn.dataset.editRound); renderPrizeEditor(); });
+        });
+        on('excludePrevWinnersToggle', 'change', (e) => { state.excludePrevWinners = e.target.checked; saveState(); });
+        on('addPrizeBtn', 'click', () => {
+          getRound(editPrizeRound).prizes.push({ id: `p_${Date.now()}`, icon: '🎁', name: '迎新好礼', qty: 5 });
+          saveState(); renderPrizeEditor();
+        });
+        on('prizeEditorList', 'input', (e) => {
+          const row = e.target.closest('[data-prize-id]');
+          if (!row) return;
+          const p = getRound(editPrizeRound).prizes.find(x => x.id === row.dataset.prizeId);
+          const f = e.target.dataset.pfield;
+          if (!p || !f) return;
+          p[f] = f === 'qty' ? Math.max(1, parseInt(e.target.value, 10) || 1) : e.target.value;
+          saveState();
+          document.getElementById('editRoundPrizeTotal').textContent = `奖品总计 ${getRoundPrizeTotal(editPrizeRound)} 份`;
+        });
+        on('prizeEditorList', 'click', (e) => {
+          const btn = e.target.closest('[data-del-prize]');
+          if (!btn || btn.disabled) return;
+          const r = getRound(editPrizeRound);
+          r.prizes = r.prizes.filter(x => x.id !== btn.dataset.delPrize);
+          saveState(); renderPrizeEditor();
+        });
+        on('seed20PeopleBtn', 'click', () => {
+          if (!state.rehearsalMode) return;
+          const r = getRound(activeRound);
+          r.collecting = true;
+          DEMO_STUDENTS.forEach((stu, idx) => {
+            const item = {
+              id: `sim_r${activeRound}_${Date.now()}_${idx}`,
+              sender: stu.name, nickname: stu.nick, studentId: stu.sid,
+              text: DEMO_TEXTS[idx % DEMO_TEXTS.length],
+              size: 28, color: DEMO_COLORS[idx % DEMO_COLORS.length],
+              time: nowTimeStr(), status: 'approved', isWinner: false
+            };
+            r.messages.unshift(item);
+            if (idx < 8) setTimeout(() => spawnBullet(item), idx * 240);
+          });
+          saveState();
+          closePrizeModal();
+          renderHostScreen();
+          showToast('已模拟 20 人进入本轮名单');
+        });
+
+        // QR Modal
+        function openQrModal() {
+          if (!isHostUnlocked) return;
+          const input = document.getElementById('deployUrlInput');
+          input.value = state.customUrl || (window.location.href.startsWith('http') ? window.location.href.split('#')[0].split('?')[0] : '');
+          refreshAllQr();
+          const m = document.getElementById('qrModal');
+          m.classList.remove('hidden'); m.classList.add('flex');
+        }
+        function closeQrModal() {
+          const m = document.getElementById('qrModal');
+          m.classList.add('hidden'); m.classList.remove('flex');
+        }
+        on('openQrModalBtn', 'click', openQrModal);
+        on('cornerQrBtn', 'click', () => { if (isHostUnlocked) openQrModal(); });
+        on('closeQrModalBtn', 'click', closeQrModal);
+        on('qrModal', 'click', (e) => { if (e.target.id === 'qrModal') closeQrModal(); });
+        on('deployUrlInput', 'input', (e) => { state.customUrl = e.target.value.trim(); saveState(); refreshAllQr(); });
+        on('refreshQrTokenBtn', 'click', async () => {
+          const tok = randomToken(activeRound);
+          getRound(activeRound).token = tok;
+          saveState();
+          await syncHostRoundUpdate(activeRound, { token: tok });
+          refreshAllQr();
+          showToast('二维码已刷新');
+        });
+        on('downloadQrBtn', 'click', () => {
+          const c = document.createElement('canvas');
+          drawQr(c, getRoundQrUrl(activeRound), 480);
+          const a = document.createElement('a');
+          a.download = `电子信息工程学院_第${activeRound}轮二维码.png`;
+          a.href = c.toDataURL('image/png'); a.click();
+        });
+        on('copyUrlBtn', 'click', () => {
+          const url = getRoundQrUrl(activeRound);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(() => showToast('已复制')).catch(() => fallbackCopy(url));
+          } else fallbackCopy(url);
+        });
+
+        // Mobile Controls
+        on('togglePersonalizeBtn', 'click', () => {
+          const panel = document.getElementById('personalizePanel');
+          const chev = document.getElementById('personalizeChevron');
+          const willOpen = panel.classList.contains('hidden');
+          panel.classList.toggle('hidden', !willOpen);
+          if (chev) chev.style.transform = willOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+        });
+
+        on('mobileName', 'input', updateMobilePreview);
+        on('mobileStudentId', 'input', updateMobilePreview);
+        on('mobileNickname', 'input', updateMobilePreview);
+        on('mobileText', 'input', updateMobilePreview);
+        document.querySelectorAll('.quick-phrase').forEach(btn => {
+          btn.addEventListener('click', () => { document.getElementById('mobileText').value = btn.dataset.phrase; updateMobilePreview(); });
+        });
+        document.querySelectorAll('.size-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedSize = Number(btn.dataset.size) || 28;
+            document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('size-btn-active'));
+            btn.classList.add('size-btn-active');
+            updateMobilePreview();
+          });
+        });
+        document.querySelectorAll('.color-dot').forEach(dot => {
+          dot.addEventListener('click', () => {
+            selectedColor = dot.dataset.color;
+            document.getElementById('customColorInput').value = selectedColor;
+            document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('color-dot-active'));
+            dot.classList.add('color-dot-active');
+            updateMobilePreview();
+          });
+        });
+        on('customColorInput', 'input', (e) => {
+          selectedColor = e.target.value;
+          document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('color-dot-active'));
+          updateMobilePreview();
+        });
+        on('mobileSendBtn', 'click', submitMobileDanmaku);
+
+        window.addEventListener('storage', (e) => {
+          if (e.key === STORAGE_KEY && e.newValue && backendCfg.mode === 'local') {
+            try {
+              state = JSON.parse(e.newValue);
+              if (isStrictGuestMode) { updateMobileLockBanner(); renderMobileHistory(); }
+              else renderHostScreen();
+            } catch (err) {}
+          }
+        });
+
+        if (wantsHostLogin && !isHostUnlocked && !isStrictGuestMode) {
+          setTimeout(openHostAuthModal, 120);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToast('已复制'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      // ==================== INIT ====================
+      function init() {
+        if (isStrictGuestMode) {
+          ['hostHeader', 'view-screen', 'prizeModal', 'qrModal', 'winnersRevealModal', 'resetModal', 'hostAuthModal', 'guardModal'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.remove();
+          });
+          document.getElementById('view-send').classList.remove('hidden');
+          bindEvents();
+          if (window.lucide) window.lucide.createIcons();
+          syncDeviceBindUI();
+          updateMobileLockBanner();
+          renderMobileHistory();
+          initBackend();
+        } else {
+          document.getElementById('view-send').remove();
+          bindEvents();
+          if (window.lucide) window.lucide.createIcons();
+          renderHostScreen();
+          rafId = requestAnimationFrame(tickDanmaku);
+          initBackend();
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
