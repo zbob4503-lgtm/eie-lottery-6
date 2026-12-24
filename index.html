@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>电子信息工程学院 · 迎新晚会弹幕抽奖</title>
   <script src="./tailwindcss.min.js"></script>
-<script src="./lucide.min.js"></script>
-<script src="./confetti.browser.min.js"></script>
-<script src="./supabase.min.js"></script>
+  <script src="./lucide.min.js"></script>
+  <script src="./confetti.browser.min.js"></script>
+  <script src="./supabase.min.js"></script>
   <style>
 
     :root {
@@ -78,9 +78,45 @@
       transition: height 0.2s ease;
     }
 
+    body.stage-only {
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    body.stage-only > main {
+      flex: 1 1 0%;
+      min-height: 0;
+      width: 100%;
+      padding-top: 8px;
+      padding-bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    body.stage-only #view-screen {
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    body.stage-only #view-screen > .grid {
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+    }
+    body.stage-only #stageCol {
+      flex: 1 1 0%;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+    }
     body.stage-only #danmakuStage {
-      height: calc(100vh - 88px);
-      min-height: 540px;
+      height: 100%;
+      min-height: 0;
+      flex: 1 1 0%;
     }
 
     .danmaku-item {
@@ -2108,7 +2144,25 @@
 
         updateSyncBadgeUI();
         refreshAllQr();
-        if (showSidebar) renderSenderSidebar();
+        renderSenderSidebar();
+        const revTitle = document.getElementById('revealModalTitle');
+        if (revTitle) revTitle.textContent = `第 ${activeRound} 轮中奖名单`;
+        const nextBtn = document.getElementById('goNextRoundBtn');
+        if (nextBtn) nextBtn.classList.toggle('hidden', activeRound >= 2);
+        const rstTitle = document.getElementById('resetModalTitle');
+        if (rstTitle) rstTitle.textContent = `重置第 ${activeRound} 轮`;
+        const rollOverlay = document.getElementById('rollingOverlay');
+        if (rollOverlay && rollOverlay.classList.contains('hidden')) {
+          const rollSub = document.getElementById('rollingSubInfo');
+          const rollName = document.getElementById('rollingNameDisplay');
+          if (rollSub) rollSub.textContent = `第 ${activeRound} 轮 · 正在抽取 ${r.drawCount} 人`;
+          if (rollName) rollName.textContent = '抽取中';
+        }
+        const revModal = document.getElementById('winnersRevealModal');
+        if (revModal && !revModal.classList.contains('hidden')) {
+          if (r.winners.length === 0) closeWinnersRevealModal();
+          else openWinnersRevealModal();
+        }
       }
 
       function renderSenderSidebar() {
@@ -2351,6 +2405,9 @@
         activeBullets = [];
         searchKeyword = '';
         pendingQueueFilter = false;
+        onlyWinnersFilter = false;
+        closeWinnersRevealModal();
+        closeResetModal();
         const si = document.getElementById('screenSearchInput');
         if (si) si.value = '';
         renderHostScreen();
@@ -2516,6 +2573,8 @@
         function setDrawCount(val) {
           const v = Math.max(1, Math.min(500, parseInt(val, 10) || 1));
           getRound(activeRound).drawCount = v;
+          const inp = document.getElementById('drawCountInput');
+          if (inp) inp.value = String(v);
           saveState();
           syncHostRoundUpdate(activeRound, { drawCount: v });
           renderHostScreen();
@@ -2523,13 +2582,16 @@
         on('decDrawCountBtn', 'click', () => setDrawCount((Number(getRound(activeRound).drawCount) || 1) - 1));
         on('incDrawCountBtn', 'click', () => setDrawCount((Number(getRound(activeRound).drawCount) || 1) + 1));
         on('drawCountInput', 'input', (e) => {
-          const parsed = parseInt(e.target.value, 10);
-          if (!isNaN(parsed) && parsed >= 1) {
-            getRound(activeRound).drawCount = Math.min(500, parsed);
-            saveState();
-            const r = getRound(activeRound);
-            if (!r.drawn) document.getElementById('drawActionText').textContent = `抽取 ${r.drawCount} 人`;
-          }
+          const raw = String(e.target.value || '').trim();
+          if (raw === '') return;
+          const parsed = parseInt(raw, 10);
+          if (isNaN(parsed)) return;
+          const clamped = Math.max(1, Math.min(500, parsed));
+          if (String(clamped) !== raw) e.target.value = String(clamped);
+          getRound(activeRound).drawCount = clamped;
+          saveState();
+          const r = getRound(activeRound);
+          if (!r.drawn) document.getElementById('drawActionText').textContent = `抽取 ${r.drawCount} 人`;
         });
         on('drawCountInput', 'blur', (e) => setDrawCount(e.target.value));
 
@@ -2569,7 +2631,9 @@
           r.drawn = false;
           r.winners = [];
           r.messages = r.messages.filter(m => !m.isWinner);
+          onlyWinnersFilter = false;
           saveState();
+          closeWinnersRevealModal();
           closeResetModal();
           renderHostScreen();
           showToast(`第 ${activeRound} 轮已重置，可重新抽奖`);
@@ -2603,6 +2667,9 @@
           broadcastRoundState(activeRound, true);
           activeBullets.forEach(b => b.el.remove());
           activeBullets = [];
+          onlyWinnersFilter = false;
+          pendingQueueFilter = false;
+          closeWinnersRevealModal();
           closeResetModal();
           renderHostScreen();
           showToast(`第 ${activeRound} 轮已清空，二维码已换新并解绑全员学号`);
@@ -2719,21 +2786,22 @@
           if (!state.rehearsalMode) return;
           const r = getRound(activeRound);
           r.collecting = true;
+          const simStatus = r.moderationEnabled ? 'pending' : 'approved';
           DEMO_STUDENTS.forEach((stu, idx) => {
             const item = {
               id: `sim_r${activeRound}_${Date.now()}_${idx}`,
               sender: stu.name, nickname: stu.nick, studentId: stu.sid,
               text: DEMO_TEXTS[idx % DEMO_TEXTS.length],
               size: 28, color: DEMO_COLORS[idx % DEMO_COLORS.length],
-              time: nowTimeStr(), status: 'approved', isWinner: false
+              time: nowTimeStr(), status: simStatus, isWinner: false
             };
             r.messages.unshift(item);
-            if (idx < 8) setTimeout(() => spawnBullet(item), idx * 240);
+            if (simStatus === 'approved' && idx < 8) setTimeout(() => spawnBullet(item), idx * 240);
           });
           saveState();
           closePrizeModal();
           renderHostScreen();
-          showToast('已模拟 20 人进入本轮名单');
+          showToast(r.moderationEnabled ? '已模拟 20 条弹幕进入待审核队列' : '已模拟 20 人进入本轮名单');
         });
 
         // QR Modal
