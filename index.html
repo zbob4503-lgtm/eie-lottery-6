@@ -354,9 +354,17 @@
 
             <!-- Empty-Stage Centered Large QR (Visible in Stage Mode when 0 approved messages) -->
             <div id="centerEmptyQr" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center pointer-events-none">
-              <div class="pointer-events-auto bg-[#121215]/95 border border-white/15 rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col items-center gap-4">
-                <div class="p-3.5 bg-white rounded-2xl">
+              <div class="pointer-events-auto bg-[#121215]/95 border border-white/15 rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col items-center gap-4 max-w-sm">
+                <div id="centerQrBox" class="p-3.5 bg-white rounded-2xl">
                   <canvas id="centerQrCanvas" width="220" height="220" class="block rounded-lg"></canvas>
+                </div>
+                <div id="centerQrLockedBox" class="hidden w-48 h-48 rounded-2xl bg-[#09090b] border border-amber-400/30 flex flex-col items-center justify-center gap-3 p-4">
+                  <div class="w-12 h-12 rounded-2xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center">
+                    <i data-lucide="shield-check" class="w-6 h-6 text-amber-400"></i>
+                  </div>
+                  <button id="centerUnlockHostBtn" type="button" class="btn-step px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#09090b] text-xs font-extrabold">
+                    主持人解锁大屏
+                  </button>
                 </div>
                 <div class="space-y-1">
                   <div id="centerQrTitle" class="text-base sm:text-lg font-extrabold text-white tracking-tight">微信扫码发弹幕 · 参与第 1 轮抽奖</div>
@@ -772,7 +780,8 @@
   supabaseUrl: 'https://ohrwvjgjnzrvonnsdkeh.supabase.co',
   supabaseAnonKey: 'sb_publishable_UsUNdPX8-M23MGrjlYw-Kg_vAtzYJBb',
   apiBaseUrl: '',
-  localHostPasscode: '',
+  // 仅在 backendMode === 'local' 本地演示彩排时生效，线上 Supabase 模式不读取此项
+  localHostPasscode: 'demo2026',
   rateLimitSeconds: 5
 };
 
@@ -782,13 +791,21 @@
       const CHANNEL_NAME = 'eie_two_round_sync_v5';
       const DEVICE_BIND_KEY = 'eie_device_bound_student_v1';
       const DEVICE_ID_KEY = 'eie_device_uid_v1';
+      const GUEST_SENT_KEY = 'eie_guest_sent_v1';
 
       const DEFAULT_BANNED_WORDS = ['傻逼', '草泥马', '滚蛋', '垃圾', '代考', '刷单', '赌博'];
 
       function randomToken(roundNum) {
         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         let out = `R${roundNum}-`;
-        for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        const len = 6;
+        if (window.crypto && window.crypto.getRandomValues) {
+          const buf = new Uint32Array(len);
+          window.crypto.getRandomValues(buf);
+          for (let i = 0; i < len; i++) out += chars[buf[i] % chars.length];
+        } else {
+          for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        }
         return out;
       }
 
@@ -812,6 +829,9 @@
           drawn: false,
           drawCount: num === 1 ? 26 : 30,
           moderationEnabled: false,
+          publicParticipantCount: 0,
+          publicWinnerCount: 0,
+          guestTokenValid: null,
           prizes: num === 1
             ? [
                 { id: 'r1p1', icon: '💡', name: '华为台灯', qty: 1 },
@@ -886,6 +906,10 @@
       let cooldownTimer = null;
       let sbClient = null;
       let sbChannel = null;
+      let sbPollTimer = null;
+      let sbPollInFlight = false;
+      let sbInitialSynced = false;
+      let sbKnownApprovedIds = { 1: new Set(), 2: new Set() };
       let wsConn = null;
       let wsReconnectTimer = null;
       let isBackendConnected = false;
@@ -926,8 +950,32 @@
       }
 
       function getActiveGuestToken() {
+        if (backendCfg.mode === 'supabase') return guestTokenParam;
         const r = state && state.rounds ? state.rounds[guestRoundParam] : null;
         return (guestTokenParam || (r && r.token) || '').trim();
+      }
+
+      function loadGuestSentHistory(roundNum) {
+        try {
+          const raw = window.localStorage.getItem(GUEST_SENT_KEY);
+          const all = raw ? JSON.parse(raw) : {};
+          const tok = getActiveGuestToken();
+          const key = `${roundNum}:${tok}`;
+          return Array.isArray(all[key]) ? all[key] : [];
+        } catch (e) { return []; }
+      }
+
+      function saveGuestSentMessage(roundNum, item) {
+        try {
+          const raw = window.localStorage.getItem(GUEST_SENT_KEY);
+          const all = raw ? JSON.parse(raw) : {};
+          const tok = getActiveGuestToken();
+          const key = `${roundNum}:${tok}`;
+          const list = Array.isArray(all[key]) ? all[key] : [];
+          if (!list.some(m => String(m.id) === String(item.id))) list.unshift(item);
+          all[key] = list.slice(0, 12);
+          window.localStorage.setItem(GUEST_SENT_KEY, JSON.stringify(all));
+        } catch (e) {}
       }
 
       function getBoundStudent() {
@@ -1023,8 +1071,15 @@
       }
 
       function isGuestTokenTampered() {
-        if (!isStrictGuestMode || !guestTokenParam) return false;
+        if (!isStrictGuestMode) return false;
         const expectedPrefix = `R${guestRoundParam}-`;
+        if (backendCfg.mode === 'supabase') {
+          if (!guestTokenParam || !guestTokenParam.startsWith(expectedPrefix)) return true;
+          const r = getRound(guestRoundParam);
+          if (isBackendConnected && r && r.guestTokenValid === false) return true;
+          return false;
+        }
+        if (!guestTokenParam) return false;
         if (!guestTokenParam.startsWith(expectedPrefix)) return true;
         if (backendCfg.mode !== 'local' && isBackendConnected) {
           const r = getRound(guestRoundParam);
@@ -1117,6 +1172,11 @@
 
       function teardownRealtime() {
         isBackendConnected = false;
+        clearInterval(sbPollTimer);
+        sbPollTimer = null;
+        sbPollInFlight = false;
+        sbInitialSynced = false;
+        sbKnownApprovedIds = { 1: new Set(), 2: new Set() };
         if (sbChannel && sbClient) {
           try { sbClient.removeChannel(sbChannel); } catch (e) {}
         }
@@ -1128,6 +1188,30 @@
         wsConn = null;
         clearTimeout(wsReconnectTimer);
         updateSyncBadgeUI();
+      }
+
+      function clearSensitiveSupabaseMemory() {
+        [1, 2].forEach(n => {
+          const r = state.rounds[n];
+          if (!r) return;
+          r.token = '';
+          r.messages = [];
+          r.winners = [];
+        });
+        sbInitialSynced = false;
+        sbKnownApprovedIds = { 1: new Set(), 2: new Set() };
+      }
+
+      // shortcut: RLS 禁用匿名表订阅后使用轻量短轮询（主持人 2s、访客/未解锁 10s），多主持人高并发时可升级服务端签发 JWT
+      function startSupabasePolling() {
+        clearInterval(sbPollTimer);
+        sbPollTimer = null;
+        if (backendCfg.mode !== 'supabase' || !sbClient) return;
+        const intervalMs = (!isStrictGuestMode && isHostUnlocked) ? 2000 : 10000;
+        sbPollTimer = setInterval(() => {
+          if (document.visibilityState === 'hidden' || sbPollInFlight) return;
+          pullSupabaseSnapshot(!isStrictGuestMode && isHostUnlocked).catch(() => {});
+        }, intervalMs);
       }
 
       function getCustomApiBase() {
@@ -1146,44 +1230,14 @@
           }
           try {
             sbClient = window.supabase.createClient(backendCfg.supabaseUrl.trim(), backendCfg.supabaseAnonKey.trim());
-            await pullSupabaseSnapshot();
+            await pullSupabaseSnapshot(false);
             isBackendConnected = true;
             updateSyncBadgeUI();
-
-            sbChannel = sbClient.channel('eie-live-sync')
-              .on('postgres_changes', { event: '*', schema: 'public', table: 'rounds' }, (payload) => {
-                const row = payload.new;
-                if (!row || !state.rounds[row.id]) return;
-                applySupabaseRoundRow(row);
-                if (isStrictGuestMode) { syncDeviceBindUI(); updateMobileLockBanner(); }
-                else renderHostScreen();
-              })
-              .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
-                const row = payload.new;
-                if (!row) return;
-                const item = mapSupabaseMsg(row);
-                receiveMessage(row.round_id, item, false);
-              })
-              .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, (payload) => {
-                const row = payload.new;
-                if (!row || !state.rounds[row.round_id]) return;
-                const r = state.rounds[row.round_id];
-                const existing = r.messages.find(m => m.id === row.id);
-                const prevStatus = existing ? existing.status : '';
-                if (existing) existing.status = row.status;
-                if (!isStrictGuestMode && row.round_id === activeRound) {
-                  if (prevStatus === 'pending' && row.status === 'approved') spawnBullet(existing || mapSupabaseMsg(row));
-                  renderHostScreen();
-                }
-              })
-              .on('postgres_changes', { event: '*', schema: 'public', table: 'winners' }, () => {
-                pullSupabaseSnapshot().then(() => { if (!isStrictGuestMode) renderHostScreen(); });
-              })
-              .subscribe();
+            startSupabasePolling();
           } catch (e) {
             isBackendConnected = false;
             updateSyncBadgeUI();
-            const errMsg = (e && e.message) ? e.message : '请检查表权限、URL 与 Key';
+            const errMsg = (e && e.message) ? e.message : '请检查 RPC 权限、URL 与 Key';
             showToast(`Supabase 连接失败：${errMsg}`);
           }
         } else if (backendCfg.mode === 'custom') {
@@ -1237,54 +1291,138 @@
         if (Array.isArray(row.prizes)) r.prizes = row.prizes;
       }
 
-      async function pullSupabaseSnapshot() {
+      function applySupabasePublicRound(row, roundId) {
+        const r = state.rounds[roundId || (row && row.id)];
+        if (!r || !row) return;
+        r.collecting = Boolean(row.collecting);
+        r.drawn = Boolean(row.drawn);
+        r.moderationEnabled = Boolean(row.moderation_enabled);
+        r.publicParticipantCount = Number(row.participant_count) || 0;
+        r.publicWinnerCount = Number(row.winner_count) || 0;
+        if (typeof row.token_valid === 'boolean') r.guestTokenValid = row.token_valid;
+      }
+
+      async function pullSupabaseSnapshot(spawnNewBullets = false) {
         if (!sbClient) throw new Error('Supabase 客户端未初始化');
-        const [roundsRes, msgsRes, winsRes] = await Promise.all([
-          sbClient.from('rounds').select('*').order('id'),
-          sbClient.from('messages').select('*').order('created_at', { ascending: false }).limit(2000),
-          sbClient.from('winners').select('*').order('created_at', { ascending: true })
-        ]);
-        if (roundsRes.error) {
-          isBackendConnected = false;
-          updateSyncBadgeUI();
-          throw new Error(`读取 rounds 失败: ${roundsRes.error.message}`);
-        }
-        if (msgsRes.error) {
-          isBackendConnected = false;
-          updateSyncBadgeUI();
-          throw new Error(`读取 messages 失败: ${msgsRes.error.message}`);
-        }
-        if (winsRes.error) {
-          isBackendConnected = false;
-          updateSyncBadgeUI();
-          throw new Error(`读取 winners 失败: ${winsRes.error.message}`);
-        }
-        if (!roundsRes.data || roundsRes.data.length === 0) {
-          isBackendConnected = false;
-          updateSyncBadgeUI();
-          throw new Error('rounds 表为空，请先执行 schema.sql');
-        }
-        roundsRes.data.forEach(applySupabaseRoundRow);
-        [1, 2].forEach(n => { state.rounds[n].messages = []; state.rounds[n].winners = []; });
-        if (msgsRes.data) {
-          msgsRes.data.forEach(row => {
-            if (state.rounds[row.round_id]) state.rounds[row.round_id].messages.push(mapSupabaseMsg(row));
-          });
-        }
-        if (winsRes.data) {
-          winsRes.data.forEach(w => {
-            if (state.rounds[w.round_id]) {
-              state.rounds[w.round_id].winners.push({
-                id: w.id, round: w.round_id, code: w.code, winner: w.real_name,
-                nickname: (w.nickname || w.real_name || '').trim(),
-                studentId: w.student_id, icon: w.icon || '🎁', prizeName: w.prize_name || '迎新好礼',
-                time: formatIsoTime(w.created_at)
+        if (sbPollInFlight) return;
+        sbPollInFlight = true;
+        try {
+          if (isStrictGuestMode) {
+            const { data, error } = await sbClient.rpc('get_round_public', {
+              p_round_id: guestRoundParam,
+              p_token: guestTokenParam || null
+            });
+            if (error) {
+              isBackendConnected = false;
+              updateSyncBadgeUI();
+              throw new Error(`读取轮次状态失败: ${error.message}`);
+            }
+            applySupabasePublicRound(data, guestRoundParam);
+            state.rounds[guestRoundParam].token = '';
+            state.rounds[guestRoundParam].messages = loadGuestSentHistory(guestRoundParam);
+            isBackendConnected = true;
+            updateSyncBadgeUI();
+            syncDeviceBindUI();
+            updateMobileLockBanner();
+            renderMobileHistory();
+            return;
+          }
+
+          if (isHostUnlocked && hostPasscode) {
+            const { data, error } = await sbClient.rpc('host_get_snapshot', { p_passcode: hostPasscode });
+            if (error) {
+              if (/AUTH_FAILED/i.test(error.message || '')) {
+                hostPasscode = '';
+                isHostUnlocked = false;
+                isStageMode = true;
+                saveHostSession('');
+                clearSensitiveSupabaseMemory();
+                startSupabasePolling();
+                showToast('主持人口令已失效，请重新输入');
+                sbPollInFlight = false;
+                await pullSupabaseSnapshot(false);
+                return;
+              }
+              isBackendConnected = false;
+              updateSyncBadgeUI();
+              throw new Error(`拉取主持人数据失败: ${error.message}`);
+            }
+
+            const roundsData = Array.isArray(data && data.rounds) ? data.rounds : [];
+            const msgsData = Array.isArray(data && data.messages) ? data.messages : [];
+            const winsData = Array.isArray(data && data.winners) ? data.winners : [];
+            if (roundsData.length === 0) {
+              isBackendConnected = false;
+              updateSyncBadgeUI();
+              throw new Error('rounds 表为空，请先执行初始化 SQL');
+            }
+
+            roundsData.forEach(applySupabaseRoundRow);
+            if (Array.isArray(data && data.banned_words)) {
+              state.bannedWords = data.banned_words.filter(Boolean);
+            }
+
+            const prevApproved = sbKnownApprovedIds[activeRound] || new Set();
+            [1, 2].forEach(n => { state.rounds[n].messages = []; state.rounds[n].winners = []; });
+
+            const newlyApproved = [];
+            const nextApprovedIds = { 1: new Set(), 2: new Set() };
+
+            msgsData.forEach(row => {
+              if (!state.rounds[row.round_id]) return;
+              const item = mapSupabaseMsg(row);
+              state.rounds[row.round_id].messages.push(item);
+              if (item.status === 'approved') {
+                const key = String(item.id);
+                nextApprovedIds[row.round_id].add(key);
+                if (spawnNewBullets && sbInitialSynced && row.round_id === activeRound && !prevApproved.has(key)) {
+                  newlyApproved.push(item);
+                }
+              }
+            });
+
+            winsData.forEach(w => {
+              if (state.rounds[w.round_id]) {
+                state.rounds[w.round_id].winners.push({
+                  id: w.id, round: w.round_id, code: w.code, winner: w.real_name,
+                  nickname: (w.nickname || w.real_name || '').trim(),
+                  studentId: w.student_id, icon: w.icon || '🎁', prizeName: w.prize_name || '迎新好礼',
+                  time: formatIsoTime(w.created_at)
+                });
+              }
+            });
+
+            sbKnownApprovedIds = nextApprovedIds;
+            sbInitialSynced = true;
+            isBackendConnected = true;
+
+            if (newlyApproved.length > 0) {
+              newlyApproved.slice(0, 12).reverse().forEach((item, idx) => {
+                setTimeout(() => spawnBullet(item), idx * 180);
               });
             }
-          });
+            renderHostScreen();
+            return;
+          }
+
+          // 未解锁大屏：只读取公开轮次状态，不加载 token 与任何参与者隐私数据
+          const [r1Res, r2Res] = await Promise.all([
+            sbClient.rpc('get_round_public', { p_round_id: 1 }),
+            sbClient.rpc('get_round_public', { p_round_id: 2 })
+          ]);
+          if (r1Res.error || r2Res.error) {
+            isBackendConnected = false;
+            updateSyncBadgeUI();
+            throw new Error(`读取公开状态失败: ${(r1Res.error || r2Res.error).message}`);
+          }
+          clearSensitiveSupabaseMemory();
+          applySupabasePublicRound(r1Res.data, 1);
+          applySupabasePublicRound(r2Res.data, 2);
+          isBackendConnected = true;
+          renderHostScreen();
+        } finally {
+          sbPollInFlight = false;
         }
-        if (isStrictGuestMode) { updateMobileLockBanner(); renderMobileHistory(); }
-        else renderHostScreen();
       }
 
       function applyCustomServerState(data) {
@@ -1367,7 +1505,8 @@
             p_draw_count: typeof patch.drawCount === 'number' ? patch.drawCount : null,
             p_prizes: Array.isArray(patch.prizes) ? patch.prizes : null,
             p_moderation_enabled: typeof patch.moderationEnabled === 'boolean' ? patch.moderationEnabled : null,
-            p_token: typeof patch.token === 'string' ? patch.token : null
+            p_token: typeof patch.token === 'string' ? patch.token : null,
+            p_banned_words: Array.isArray(patch.bannedWords) ? patch.bannedWords : null
           });
           if (error) showToast(error.message || '同步失败');
         } else if (backendCfg.mode === 'custom') {
@@ -1586,15 +1725,27 @@
 
       function refreshAllQr() {
         const r = getRound(activeRound);
+        const isSupabaseLocked = backendCfg.mode === 'supabase' && !isHostUnlocked;
+        const qrBox = document.getElementById('centerQrBox');
+        const lockedBox = document.getElementById('centerQrLockedBox');
+        if (qrBox) qrBox.classList.toggle('hidden', isSupabaseLocked);
+        if (lockedBox) lockedBox.classList.toggle('hidden', !isSupabaseLocked);
+
+        const cTitle = document.getElementById('centerQrTitle');
+        const cMeta = document.getElementById('centerQrMeta');
+        if (isSupabaseLocked) {
+          if (cTitle) cTitle.textContent = `大屏待主持人解锁`;
+          if (cMeta) cMeta.textContent = `第 ${activeRound} 轮 · 已参与 ${r.publicParticipantCount || 0} 人（登录后显示扫码二维码与实时弹幕）`;
+          return;
+        }
+
         const url = getRoundQrUrl(activeRound);
         drawQr(document.getElementById('cornerQrCanvas'), url, 96);
         drawQr(document.getElementById('centerQrCanvas'), url, 220);
         drawQr(document.getElementById('modalQrCanvas'), url, 220);
         const lbl = document.getElementById('cornerQrLabel');
         if (lbl) lbl.textContent = `第 ${activeRound} 轮扫码`;
-        const cTitle = document.getElementById('centerQrTitle');
         if (cTitle) cTitle.textContent = `微信扫码发弹幕 · 参与第 ${activeRound} 轮抽奖`;
-        const cMeta = document.getElementById('centerQrMeta');
         if (cMeta) cMeta.textContent = `已参与 ${getUniqueParticipants(activeRound).length} 人`;
         const mTitle = document.getElementById('qrModalTitle');
         if (mTitle) mTitle.textContent = `第 ${activeRound} 轮二维码`;
@@ -1986,7 +2137,7 @@
           if (backendCfg.mode === 'supabase' && sbClient) {
             const { data, error } = await sbClient.rpc('submit_danmaku', {
               p_round_id: targetRound,
-              p_token: guestTokenParam || r.token,
+              p_token: guestTokenParam,
               p_sender: cleanSender,
               p_nickname: cleanNick,
               p_student_id: cleanSid,
@@ -2000,12 +2151,27 @@
               updateMobileLockBanner();
               return;
             }
+            const sentItem = {
+              id: (data && data.id) || `dm_r${targetRound}_${Date.now()}`,
+              sender: cleanSender,
+              nickname: cleanNick,
+              studentId: cleanSid,
+              text: cleanText,
+              size: selectedSize,
+              color: selectedColor,
+              time: formatIsoTime(data && data.created_at),
+              status: (data && data.status) || 'approved',
+              isWinner: false
+            };
             bindDeviceStudent(cleanSender, cleanSid, cleanNick);
+            saveGuestSentMessage(targetRound, sentItem);
+            r.messages = loadGuestSentHistory(targetRound);
             syncDeviceBindUI();
+            renderMobileHistory();
             textEl.value = '';
             updateMobilePreview();
             startCooldown(APP_CONFIG.rateLimitSeconds || 5);
-            showToast(data && data.status === 'pending' ? '已提交审核，通过后上墙' : '发送成功');
+            showToast(sentItem.status === 'pending' ? '已提交审核，通过后上墙' : '发送成功');
           } else if (backendCfg.mode === 'custom') {
             const base = getCustomApiBase();
             const res = await fetch(`${base}/api/danmaku`, {
@@ -2083,9 +2249,10 @@
         if (stageModeBtnText) stageModeBtnText.textContent = isStageMode ? '退出舞台' : '舞台模式';
 
         // Empty-Stage Centered Large QR vs Corner QR
-        const isEmptyStage = effectiveStageOnly && approvedList.length === 0;
+        const isSupabaseLocked = backendCfg.mode === 'supabase' && !isHostUnlocked;
+        const isEmptyStage = isSupabaseLocked || (effectiveStageOnly && approvedList.length === 0);
         document.getElementById('centerEmptyQr').classList.toggle('hidden', !isEmptyStage);
-        document.getElementById('cornerQrBtn').classList.toggle('hidden', isEmptyStage);
+        document.getElementById('cornerQrBtn').classList.toggle('hidden', isEmptyStage || isSupabaseLocked);
         document.getElementById('stageWatermark').classList.toggle('hidden', isEmptyStage);
 
         // Round Pills & Status
@@ -2109,8 +2276,9 @@
         const drawText = document.getElementById('drawActionText');
 
         if (r.drawn) {
+          const winCnt = isSupabaseLocked ? (r.publicWinnerCount || 0) : r.winners.length;
           dot.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-medium shrink-0';
-          dot.innerHTML = `<span>已开奖 · ${r.winners.length}人</span>`;
+          dot.innerHTML = `<span>已开奖 · ${winCnt}人</span>`;
           collectText.textContent = r.collecting ? '停止弹幕' : '恢复弹幕';
           drawText.textContent = '中奖名单';
         } else if (r.collecting) {
@@ -2430,11 +2598,22 @@
 
       async function moderateMessage(msgId, newStatus) {
         const r = getRound(activeRound);
-        const msg = r.messages.find(m => m.id === msgId);
+        const msg = r.messages.find(m => String(m.id) === String(msgId));
         if (!msg) return;
+        const prevStatus = msg.status;
         msg.status = newStatus;
         if (backendCfg.mode === 'supabase' && sbClient) {
-          await sbClient.rpc('host_moderate_message', { p_passcode: hostPasscode, p_message_id: msgId, p_status: newStatus });
+          const { error } = await sbClient.rpc('host_moderate_message', {
+            p_passcode: hostPasscode,
+            p_message_id: Number(msgId),
+            p_status: newStatus
+          });
+          if (error) {
+            msg.status = prevStatus;
+            showToast(error.message || '审核同步失败');
+            renderHostScreen();
+            return;
+          }
         } else if (backendCfg.mode === 'custom') {
           const base = getCustomApiBase();
           if (base) {
@@ -2459,7 +2638,9 @@
         function openHostAuthModal() {
           const hint = document.getElementById('hostAuthHint');
           if (hint) {
-            hint.textContent = '请输入服务端配置的主持人口令';
+            hint.textContent = backendCfg.mode === 'local'
+              ? `本地演示模式默认口令：${APP_CONFIG.localHostPasscode || '未配置'}`
+              : '请输入服务端配置的主持人口令';
           }
           const m = document.getElementById('hostAuthModal');
           m.classList.remove('hidden'); m.classList.add('flex');
@@ -2470,6 +2651,7 @@
           m.classList.add('hidden'); m.classList.remove('flex');
         }
         on('openHostAuthBtn', 'click', openHostAuthModal);
+        on('centerUnlockHostBtn', 'click', openHostAuthModal);
         on('closeHostAuthBtn', 'click', closeHostAuthModal);
         on('hostAuthModal', 'click', (e) => { if (e.target.id === 'hostAuthModal') closeHostAuthModal(); });
 
@@ -2489,6 +2671,15 @@
           saveHostSession(pass);
           inp.value = '';
           closeHostAuthModal();
+          if (backendCfg.mode === 'supabase' && sbClient) {
+            sbInitialSynced = false;
+            try {
+              await pullSupabaseSnapshot(false);
+              startSupabasePolling();
+            } catch (err) {
+              showToast((err && err.message) || '同步数据失败');
+            }
+          }
           renderHostScreen();
           showToast('已进入主持人控制台');
         });
@@ -2498,6 +2689,13 @@
           isHostUnlocked = false;
           isStageMode = true;
           saveHostSession('');
+          if (backendCfg.mode === 'supabase') {
+            clearSensitiveSupabaseMemory();
+            activeBullets.forEach(b => b.el.remove());
+            activeBullets = [];
+            startSupabasePolling();
+            pullSupabaseSnapshot(false).catch(() => {});
+          }
           renderHostScreen();
           showToast('控制台已锁定为纯舞台投屏');
         });
@@ -2719,7 +2917,7 @@
           if (rejectBtn) { moderateMessage(rejectBtn.dataset.modReject, 'rejected'); return; }
           const card = e.target.closest('[data-focus-id]');
           if (!card) return;
-          const msg = getRound(activeRound).messages.find(m => m.id === card.dataset.focusId);
+          const msg = getRound(activeRound).messages.find(m => String(m.id) === String(card.dataset.focusId));
           if (msg) openSpotlight(msg);
         });
 
@@ -2891,6 +3089,12 @@
               if (isStrictGuestMode) { updateMobileLockBanner(); renderMobileHistory(); }
               else renderHostScreen();
             } catch (err) {}
+          }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && backendCfg.mode === 'supabase' && sbClient && !sbPollInFlight) {
+            pullSupabaseSnapshot(!isStrictGuestMode && isHostUnlocked).catch(() => {});
           }
         });
 
