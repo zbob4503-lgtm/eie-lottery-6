@@ -4,12 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>电子信息工程学院 · 迎新晚会弹幕抽奖</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <script src="./vendor/tailwindcss.min.js"></script>
+  <script src="./vendor/lucide.min.js"></script>
+  <script src="./vendor/confetti.browser.min.js"></script>
+  <script src="./vendor/supabase.min.js"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
     :root {
       --bg: #09090b;
@@ -521,7 +520,7 @@
         <div>
           <input id="hostPasscodeInput" type="password" autocomplete="current-password" placeholder="输入主持人口令"
             class="w-full h-11 px-3.5 rounded-xl bg-[#09090b] border border-white/15 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400" />
-          <div id="hostAuthHint" class="text-[11px] text-zinc-500 mt-1.5">本地演示默认口令：EIE2026</div>
+          <div id="hostAuthHint" class="text-[11px] text-zinc-500 mt-1.5">请输入服务端配置的主持人口令</div>
         </div>
         <button id="hostAuthSubmitBtn" type="submit" class="btn-step w-full h-11 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#09090b] text-xs font-extrabold">进入控制台</button>
       </form>
@@ -737,7 +736,7 @@
   supabaseUrl: 'https://ohrwvjgjnzrvonnsdkeh.supabase.co',
   supabaseAnonKey: 'sb_publishable_UsUNdPX8-M23MGrjlYw-Kg_vAtzYJBb',
   apiBaseUrl: '',
-  localHostPasscode: 'EIE2026',
+  localHostPasscode: '',
   rateLimitSeconds: 5
 };
 
@@ -775,18 +774,26 @@
           token: randomToken(num),
           collecting: true,
           drawn: false,
-          drawCount: 10,
+          drawCount: num === 1 ? 26 : 30,
           moderationEnabled: false,
           prizes: num === 1
             ? [
-                { id: 'r1p1', icon: '🎧', name: '蓝牙耳机', qty: 3 },
-                { id: 'r1p2', icon: '🔋', name: '快充充电宝', qty: 3 },
-                { id: 'r1p3', icon: '💾', name: '学院定制U盘', qty: 4 }
+                { id: 'r1p1', icon: '💡', name: '华为台灯', qty: 1 },
+                { id: 'r1p2', icon: '📷', name: '柯达胶片机', qty: 1 },
+                { id: 'r1p3', icon: '🧮', name: '计算器', qty: 2 },
+                { id: 'r1p4', icon: '📦', name: '收纳箱', qty: 1 },
+                { id: 'r1p5', icon: '🎒', name: '卡西欧书包', qty: 7 },
+                { id: 'r1p6', icon: '🥤', name: '新东方吸管杯', qty: 4 },
+                { id: 'r1p7', icon: '✏️', name: '新东方笔袋', qty: 10 }
               ]
             : [
-                { id: 'r2p1', icon: '⌨️', name: '机械键盘', qty: 2 },
-                { id: 'r2p2', icon: '🛍️', name: '迎新限定帆布袋', qty: 4 },
-                { id: 'r2p3', icon: '✨', name: '迎新惊喜礼盒', qty: 4 }
+                { id: 'r2p1', icon: '⌚', name: '卡西欧电子表（女士）', qty: 1 },
+                { id: 'r2p2', icon: '📷', name: '柯达胶片机', qty: 1 },
+                { id: 'r2p3', icon: '🧮', name: '计算器', qty: 2 },
+                { id: 'r2p4', icon: '📦', name: '收纳箱', qty: 2 },
+                { id: 'r2p5', icon: '🎒', name: '卡西欧书包', qty: 8 },
+                { id: 'r2p6', icon: '🥤', name: '新东方吸管杯', qty: 6 },
+                { id: 'r2p7', icon: '✏️', name: '新东方笔袋', qty: 10 }
               ],
           messages: [],
           winners: []
@@ -956,7 +963,7 @@
         const seen = new Set();
         const list = [];
         for (const m of r.messages) {
-          if (m.isWinner || m.status === 'rejected') continue;
+          if (m.isWinner || m.status === 'rejected' || m.status === 'pending') continue;
           const sid = (m.studentId || '').trim().toLowerCase();
           const key = sid || m.sender.trim().toLowerCase();
           if (key && !seen.has(key)) {
@@ -1198,7 +1205,7 @@
         if (!sbClient) throw new Error('Supabase 客户端未初始化');
         const [roundsRes, msgsRes, winsRes] = await Promise.all([
           sbClient.from('rounds').select('*').order('id'),
-          sbClient.from('messages').select('*').order('created_at', { ascending: false }).limit(300),
+          sbClient.from('messages').select('*').order('created_at', { ascending: false }).limit(2000),
           sbClient.from('winners').select('*').order('created_at', { ascending: true })
         ]);
         if (roundsRes.error) {
@@ -1312,7 +1319,7 @@
           });
           return res.ok;
         }
-        return clean === (APP_CONFIG.localHostPasscode || 'EIE2026');
+        return Boolean(APP_CONFIG.localHostPasscode) && clean === APP_CONFIG.localHostPasscode;
       }
 
       async function syncHostRoundUpdate(rNum, patch) {
@@ -2395,9 +2402,7 @@
         function openHostAuthModal() {
           const hint = document.getElementById('hostAuthHint');
           if (hint) {
-            hint.textContent = backendCfg.mode === 'local'
-              ? `本地演示默认口令：${APP_CONFIG.localHostPasscode || 'EIE2026'}`
-              : '请输入服务端配置的主持人口令';
+            hint.textContent = '请输入服务端配置的主持人口令';
           }
           const m = document.getElementById('hostAuthModal');
           m.classList.remove('hidden'); m.classList.add('flex');
